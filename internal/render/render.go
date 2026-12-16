@@ -393,8 +393,9 @@ func (th theme) styleCell(f field, text string, r Row) string {
 }
 
 // dir dims the parent folders and makes the last folder, the project, bold.
+// Both separators count, so Windows paths split the same way.
 func (th theme) dir(p string) string {
-	i := strings.LastIndexByte(p, '/')
+	i := strings.LastIndexAny(p, `/\`)
 	if i < 0 || i == len(p)-1 {
 		return th.dirBase.Render(p)
 	}

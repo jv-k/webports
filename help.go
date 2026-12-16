@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image/color"
 	"io"
+	"runtime"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -135,10 +136,19 @@ func writeHelp(w io.Writer, width int, p colorprofile.Profile, dark bool) {
 			}
 		}
 	}
-	b.WriteString("\n" + trimLines(faint.Width(min(width, 90)).Render("Without root, webports sees only your own processes. Run it with sudo to see the servers of other users.")) + "\n")
+	b.WriteString("\n" + trimLines(faint.Width(min(width, 90)).Render(privilegeNote())) + "\n")
 	// The colorprofile.Writer turns the true-colour styles into what the
 	// terminal supports, or removes them all for a pipe.
 	_, _ = io.WriteString(&colorprofile.Writer{Forward: w, Profile: p}, b.String())
+}
+
+// privilegeNote says how to see other users' servers on this platform.
+func privilegeNote() string {
+	if runtime.GOOS == "windows" {
+		return "Without Administrator rights, webports reads the details of your own processes only. " +
+			"Run it from an Administrator terminal to see every server's command and folder."
+	}
+	return "Without root, webports sees only your own processes. Run it with sudo to see the servers of other users."
 }
 
 // usageError prints a short error and where to find the help.

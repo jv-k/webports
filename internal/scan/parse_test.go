@@ -1,6 +1,8 @@
 package scan
 
 import (
+	"encoding/binary"
+	"net"
 	"reflect"
 	"testing"
 )
@@ -104,5 +106,65 @@ func TestSplitHostPort(t *testing.T) {
 		if h != want.host || p != want.port || ok != want.ok {
 			t.Errorf("splitHostPort(%q) = %q, %d, %v; want %q, %d, %v", in, h, p, ok, want.host, want.port, want.ok)
 		}
+	}
+}
+
+// tcpRow builds one MIB_TCPROW_OWNER_PID.
+func tcpRow(state uint32, ip net.IP, port uint16, pid uint32) []byte {
+	r := make([]byte, 24)
+	binary.LittleEndian.PutUint32(r[0:], state)
+	copy(r[4:8], ip.To4())
+	binary.BigEndian.PutUint16(r[8:], port)
+	binary.LittleEndian.PutUint32(r[20:], pid)
+	return r
+}
+
+// tcp6Row builds one MIB_TCP6ROW_OWNER_PID.
+func tcp6Row(state uint32, ip net.IP, port uint16, pid uint32) []byte {
+	r := make([]byte, 56)
+	copy(r[0:16], ip.To16())
+	binary.BigEndian.PutUint16(r[20:], port)
+	binary.LittleEndian.PutUint32(r[48:], state)
+	binary.LittleEndian.PutUint32(r[52:], pid)
+	return r
+}
+
+// table puts a row count in front of rows.
+func table(n uint32, rows ...[]byte) []byte {
+	b := binary.LittleEndian.AppendUint32(nil, n)
+	for _, r := range rows {
+		b = append(b, r...)
+	}
+	return b
+}
+
+func TestParseTCPTable(t *testing.T) {
+	b := table(3,
+		tcpRow(2, net.IPv4(127, 0, 0, 1), 3000, 4242),
+		tcpRow(2, net.IPv4zero, 8080, 7),
+		tcpRow(5, net.IPv4(10, 0, 0, 2), 443, 9), // ESTABLISHED: skipped
+	)
+	got := parseTCPTable(b)
+	want := []socket{{pid: 4242, addr: "127.0.0.1", port: 3000}, {pid: 7, addr: "0.0.0.0", port: 8080}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	// A count larger than the buffer stops at the end of the buffer.
+	if got := parseTCPTable(table(9, tcpRow(2, net.IPv4(127, 0, 0, 1), 1, 1))); len(got) != 1 {
+		t.Fatalf("short table: %+v", got)
+	}
+	if parseTCPTable([]byte{1, 0}) != nil {
+		t.Fatal("a buffer shorter than the count gave rows")
+	}
+}
+
+func TestParseTCP6Table(t *testing.T) {
+	got := parseTCP6Table(table(2,
+		tcp6Row(2, net.IPv6loopback, 5173, 11),
+		tcp6Row(2, net.IPv6unspecified, 8000, 12),
+	))
+	want := []socket{{pid: 11, addr: "::1", port: 5173}, {pid: 12, addr: "::", port: 8000}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
 	}
 }

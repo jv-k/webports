@@ -2,6 +2,7 @@ package scan
 
 import (
 	"bufio"
+	"encoding/binary"
 	"encoding/hex"
 	"net"
 	"strconv"
@@ -159,4 +160,78 @@ func decodeProcIP(s string) (net.IP, bool) {
 		return v4, true
 	}
 	return ip, true
+}
+
+// The Windows parsers below read the tables that GetExtendedTcpTable fills
+// with TCP_TABLE_OWNER_PID_LISTENER. They are here, not in scan_windows.go,
+// so their tests run on every platform. Windows runs only on little-endian
+// machines, so the DWORD fields are little-endian; addresses and ports are
+// in network byte order, as in the sockets API.
+
+// mibTCPStateListen is MIB_TCP_STATE_LISTEN.
+const mibTCPStateListen = 2
+
+// parseTCPTable reads a MIB_TCPTABLE_OWNER_PID: a DWORD row count, then
+// rows of MIB_TCPROW_OWNER_PID, six DWORDs each: state, local address,
+// local port, remote address, remote port and owning PID.
+func parseTCPTable(b []byte) []socket {
+	const rowSize = 24
+	return parseTable(b, rowSize, func(r []byte) (socket, bool) {
+		return socket{
+			pid:  int(binary.LittleEndian.Uint32(r[20:24])),
+			addr: tableAddr(net.IP(r[4:8])),
+			port: tablePort(r[8:12]),
+		}, binary.LittleEndian.Uint32(r[0:4]) == mibTCPStateListen
+	})
+}
+
+// parseTCP6Table reads a MIB_TCP6TABLE_OWNER_PID. Each MIB_TCP6ROW_OWNER_PID
+// is the local address (16 bytes), its scope ID, the local port, the remote
+// address, its scope ID, the remote port, the state and the owning PID.
+func parseTCP6Table(b []byte) []socket {
+	const rowSize = 56
+	return parseTable(b, rowSize, func(r []byte) (socket, bool) {
+		return socket{
+			pid:  int(binary.LittleEndian.Uint32(r[52:56])),
+			addr: tableAddr(net.IP(r[0:16])),
+			port: tablePort(r[20:24]),
+		}, binary.LittleEndian.Uint32(r[48:52]) == mibTCPStateListen
+	})
+}
+
+// parseTable walks the rows of a table that starts with a DWORD row count.
+// It stops at the end of b, so a short or corrupt table cannot be read past
+// its end.
+func parseTable(b []byte, rowSize int, row func([]byte) (socket, bool)) []socket {
+	if len(b) < 4 {
+		return nil
+	}
+	n := int(binary.LittleEndian.Uint32(b))
+	var out []socket
+	for i := 0; i < n; i++ {
+		off := 4 + i*rowSize
+		if off+rowSize > len(b) {
+			break
+		}
+		if s, ok := row(b[off : off+rowSize]); ok && s.port > 0 {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// tablePort reads a port from a DWORD whose low 16 bits hold it in network
+// byte order: the first two bytes in memory, big-endian.
+func tablePort(b []byte) int { return int(binary.BigEndian.Uint16(b[0:2])) }
+
+// tableAddr writes an address the way splitHostPort does, so the listeners
+// of every platform look the same: "0.0.0.0" and "::" for every interface.
+func tableAddr(ip net.IP) string {
+	if ip.IsUnspecified() {
+		if ip.To4() != nil && len(ip) == net.IPv4len {
+			return "0.0.0.0"
+		}
+		return "::"
+	}
+	return ip.String()
 }

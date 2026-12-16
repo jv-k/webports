@@ -29,6 +29,13 @@ func TestDetect(t *testing.T) {
 		{"bun runtime", Input{Command: "bun", Args: "bun run index.ts"}, "Bun"},
 		{"plain binary", Input{Command: "myapp", Args: "/usr/local/bin/myapp --port 9000"}, "myapp"},
 		{"nothing known", Input{}, ""},
+		// Windows command lines: backslashes, quoted paths and ".exe".
+		{"windows node", Input{Command: "node", Args: `"C:\Program Files\nodejs\node.exe" server.js`}, "Node.js"},
+		{"windows vite", Input{Command: "node", Args: `"C:\Program Files\nodejs\node.exe" C:\code\shop\node_modules\vite\bin\vite.js`}, "Vite"},
+		{"windows php", Input{Command: "php", Args: `C:\php\php.exe -S localhost:8000`}, "PHP"},
+		{"windows python", Input{Command: "python", Args: `C:\Python313\python.exe -m http.server 8000`}, "Python http.server"},
+		{"windows plain binary", Input{Command: "myapp", Args: `"C:\Tools\My App\myapp.EXE" --port 9000`}, "myapp"},
+		{"wsl with nginx inside", Input{Command: "wslrelay", Args: `C:\Program Files\WSL\wslrelay.exe --mode 2`, Server: "nginx/1.27.0"}, "WSL (nginx)"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -46,9 +53,23 @@ func TestFramework(t *testing.T) {
 		"node server.js":              false,
 		"/Applications/Docker.app/Contents/MacOS/com.docker.backend": false,
 		"claude --resume x": false,
+		`"C:\Program Files\nodejs\node.exe" node_modules\next\dist\bin\next dev`: true,
 	} {
 		if got := Framework(args); got != want {
 			t.Errorf("Framework(%q) = %v, want %v", args, got, want)
+		}
+	}
+}
+
+func TestForwarder(t *testing.T) {
+	for args, want := range map[string]bool{
+		`C:\Program Files\WSL\wslrelay.exe --mode 2`:                 true,
+		"/Applications/Docker.app/Contents/MacOS/com.docker.backend": true,
+		"node server.js": false,
+		"":               false,
+	} {
+		if got := Forwarder(args); got != want {
+			t.Errorf("Forwarder(%q) = %v, want %v", args, got, want)
 		}
 	}
 }

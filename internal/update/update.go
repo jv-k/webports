@@ -4,12 +4,16 @@
 // A Homebrew install is upgraded with brew, and a "go install" is upgraded
 // with go. A binary from the releases page is replaced in place: the new
 // archive is downloaded, checked against the release's checksums.txt, and
-// its binary is renamed over the running one.
+// its binary is renamed over the running one. On Windows, which keeps a
+// running program's file locked, the running binary is first renamed out
+// of the way to webports.exe.old.
 package update
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bufio"
+	"bytes"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -20,6 +24,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -171,9 +176,21 @@ func (u *Updater) Apply(ctx context.Context, latest string) error {
 }
 
 // asset is the file name of the release archive for this platform, as
-// .goreleaser.yaml names it.
+// .goreleaser.yaml names it: a .zip for Windows, a .tar.gz for the others.
 func (u *Updater) asset(version string) string {
-	return fmt.Sprintf("webports_%s_%s_%s.tar.gz", version, u.GOOS, u.GOARCH)
+	ext := ".tar.gz"
+	if u.GOOS == "windows" {
+		ext = ".zip"
+	}
+	return fmt.Sprintf("webports_%s_%s_%s%s", version, u.GOOS, u.GOARCH, ext)
+}
+
+// binary is the name of the program file in the archive.
+func (u *Updater) binary() string {
+	if u.GOOS == "windows" {
+		return "webports.exe"
+	}
+	return "webports"
 }
 
 // replace downloads the release archive for this platform, checks its
@@ -200,7 +217,7 @@ func (u *Updater) replace(ctx context.Context, version string) error {
 	if got := hex.EncodeToString(sum[:]); got != want {
 		return fmt.Errorf("%s: checksum %s does not match checksums.txt (%s)", name, got, want)
 	}
-	bin, err := extract(archive, "webports")
+	bin, err := extract(archive, name, u.binary())
 	if err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}
@@ -229,8 +246,29 @@ func (u *Updater) replace(ctx context.Context, version string) error {
 	if err := os.Chmod(tmp.Name(), mode); err != nil {
 		return err
 	}
+	if u.GOOS == "windows" {
+		return swap(tmp.Name(), u.Exe)
+	}
 	if err := os.Rename(tmp.Name(), u.Exe); err != nil {
 		return fmt.Errorf("replacing %s: %w", u.Exe, err)
+	}
+	return nil
+}
+
+// swap puts the file at src in place of exe on Windows. Windows will not
+// write over a running program, but it will rename one, so exe is moved to
+// exe.old first. The .old file stays until the next update removes it,
+// because this process still runs from it. If the second rename fails, the
+// old binary is put back.
+func swap(src, exe string) error {
+	old := exe + ".old"
+	_ = os.Remove(old) // left by the update before; free now
+	if err := os.Rename(exe, old); err != nil {
+		return fmt.Errorf("moving %s aside: %w", exe, err)
+	}
+	if err := os.Rename(src, exe); err != nil {
+		_ = os.Rename(old, exe)
+		return fmt.Errorf("replacing %s: %w", exe, err)
 	}
 	return nil
 }
@@ -277,10 +315,14 @@ func checksumFor(sums []byte, name string) (string, error) {
 	return "", fmt.Errorf("checksums.txt has no entry for %s: is there a release for this platform?", name)
 }
 
-// extract returns the contents of the file called name in a .tar.gz. Only a
-// regular file matches, so a link in the archive is never followed.
-func extract(archive []byte, name string) ([]byte, error) {
-	gz, err := gzip.NewReader(strings.NewReader(string(archive)))
+// extract returns the contents of the file called name in a .zip or a
+// .tar.gz, picked by the archive's file name. Only a regular file matches,
+// so a link in the archive is never followed.
+func extract(archive []byte, archiveName, name string) ([]byte, error) {
+	if strings.HasSuffix(archiveName, ".zip") {
+		return extractZip(archive, name)
+	}
+	gz, err := gzip.NewReader(bytes.NewReader(archive))
 	if err != nil {
 		return nil, err
 	}
@@ -297,6 +339,25 @@ func extract(archive []byte, name string) ([]byte, error) {
 			return io.ReadAll(io.LimitReader(tr, maxDownload))
 		}
 	}
+}
+
+// extractZip returns the contents of the file called name in a .zip.
+func extractZip(archive []byte, name string) ([]byte, error) {
+	zr, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range zr.File {
+		if f.Mode().IsRegular() && path.Base(f.Name) == name {
+			rc, err := f.Open()
+			if err != nil {
+				return nil, err
+			}
+			defer rc.Close()
+			return io.ReadAll(io.LimitReader(rc, maxDownload))
+		}
+	}
+	return nil, fmt.Errorf("no %s in the archive", name)
 }
 
 // RunCommand runs a command with its output on the terminal.

@@ -149,3 +149,12 @@ func TestKindsGetDifferentColours(t *testing.T) {
 		seen[c] = r.Kind
 	}
 }
+
+func TestDirSplitsWindowsPaths(t *testing.T) {
+	th := newTheme(true)
+	for _, p := range []string{`~\code\api`, "~/code/api"} {
+		if got := th.dir(p); !strings.HasSuffix(got, th.dirBase.Render("api")) {
+			t.Errorf("dir(%q) = %q, want the project name in bold at the end", p, got)
+		}
+	}
+}

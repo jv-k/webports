@@ -59,8 +59,9 @@ With Go 1.26 or later:
 go install github.com/jv-k/webports@latest
 ```
 
-Or download a binary for macOS or Linux from the
-[releases page](https://github.com/jv-k/webports/releases).
+Or download a binary for macOS, Linux or Windows from the
+[releases page](https://github.com/jv-k/webports/releases). On Windows, unzip
+`webports.exe` into a folder on your `PATH`.
 
 ## Use
 
@@ -112,7 +113,10 @@ and replaces itself. A failed check leaves the old binary as it was.
 1. **Find listeners.** On macOS and BSD, `webports` runs `lsof` to list the
    listening TCP sockets, then `ps` and `lsof` once each for the command
    lines and working folders. On Linux, it reads `/proc/net/tcp`,
-   `/proc/net/tcp6` and `/proc/<pid>`.
+   `/proc/net/tcp6` and `/proc/<pid>`. On Windows, it asks the IP Helper
+   API for the listening sockets and their owners, as `netstat -ano` does,
+   and reads each process's command line and working folder from its
+   memory, as Task Manager does.
 2. **Probe.** It sends one `GET /` to each port, all in parallel, first over
    HTTP and then over HTTPS if the port did not answer in HTTP. It accepts
    self-signed certificates, does not follow redirects, and never uses a
@@ -132,8 +136,12 @@ and replaces itself. A failed check leaves the old binary as it was.
   server, this can start a page build, as opening the page in a browser
   would.
 - **Without root, you see your own processes only.** Run `sudo webports` to
-  see servers that other users run.
-- **Windows is not supported yet.**
+  see servers that other users run. On Windows, other users' servers are
+  listed, but their command and folder need an Administrator terminal.
+- **On Windows, servers in WSL 2 show as `WSL`.** WSL forwards their ports
+  to Windows through `wslrelay`, so `webports` sees that program, not the
+  server inside. The `Server` header names it when the server sends one, as
+  in `WSL (nginx)`.
 
 ## Develop
 

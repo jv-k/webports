@@ -5,7 +5,7 @@ version: 2
 builds:
   - env:
       - CGO_ENABLED=0
-    goos: [darwin, linux]
+    goos: [darwin, linux, windows]
     goarch: [amd64, arm64]
     flags: [-trimpath]
     ldflags:
@@ -13,6 +13,11 @@ builds:
 
 archives:
   - formats: [tar.gz]
+    # Windows gets a .zip, which Explorer opens without other tools.
+    # internal/update picks the same format when it downloads a release.
+    format_overrides:
+      - goos: windows
+        formats: [zip]
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     files: [LICENSE, README.md]
 

@@ -24,6 +24,8 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -141,12 +143,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 	servers := probeAll(ctx, listeners, cfg.timeout)
 
 	// Keep the web servers: ports that answered with a page, and not the
-	// operating system's own. --all keeps everything. The hidden ones are
-	// only counted, for the summary line.
+	// operating system's own. A container or WSL forwarder counts as the
+	// user's even from a system folder. --all keeps everything. The hidden
+	// ones are only counted, for the summary line.
 	shown := servers[:0:0] // a new slice, so appending never overwrites servers
 	hidden := 0
 	for _, s := range servers {
-		if cfg.all || (s.Site() && !isSystem(s.Args)) {
+		if cfg.all || (s.Site() && (!isSystem(s.Args) || kind.Forwarder(s.Args))) {
 			shown = append(shown, s)
 		} else {
 			hidden++
@@ -302,11 +305,20 @@ func toRow(s server, home, lan string) render.Row {
 	return r
 }
 
-// shortPath writes a path under home as "~/...". It checks for a "/" after
-// home, so /home/meadow does not match a home of /home/me.
+// shortPath writes a path under home as "~/..." ("~\..." on Windows). It
+// checks for a separator after home, so /home/meadow does not match a home
+// of /home/me. Windows paths compare without case, as Windows does.
 func shortPath(p, home string) string {
-	if home != "" && (p == home || strings.HasPrefix(p, home+"/")) {
-		return "~" + p[len(home):]
+	if home == "" || len(p) < len(home) {
+		return p
+	}
+	same := p[:len(home)] == home
+	if runtime.GOOS == "windows" {
+		same = strings.EqualFold(p[:len(home)], home)
+	}
+	rest := p[len(home):]
+	if same && (rest == "" || strings.HasPrefix(rest, string(filepath.Separator))) {
+		return "~" + rest
 	}
 	return p
 }
@@ -360,9 +372,19 @@ func writeJSON(stdout, stderr io.Writer, servers []server) int {
 var systemDirs = []string{"/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/", "/Library/Apple/"}
 
 // isSystem reports whether a command line starts with a program from one
-// of the systemDirs.
+// of the systemDirs, or on Windows from the Windows folder, such as
+// C:\Windows\System32\svchost.exe. Windows quotes a path with spaces and
+// ignores case, so the check does too.
 func isSystem(args string) bool {
-	return hasAnyPrefix(args, systemDirs)
+	if hasAnyPrefix(args, systemDirs) {
+		return true
+	}
+	root := os.Getenv("SystemRoot")
+	if root == "" {
+		root = `C:\Windows`
+	}
+	prog := strings.ToLower(strings.TrimPrefix(args, `"`))
+	return strings.HasPrefix(prog, strings.ToLower(root)+`\`)
 }
 
 // countHTTP counts the servers that answered HTTP. With --all, the list
@@ -418,9 +440,11 @@ func lanIP() string {
 	}
 	// Name prefixes of interfaces that are not the machine's own network:
 	// loopback, VPN tunnels, container and VM bridges, Apple's peer-to-peer
-	// links (awdl, llw) and mesh VPNs (zt, tailscale, wg).
+	// links (awdl, llw), mesh VPNs (zt, tailscale, wg) and, on Windows, the
+	// Hyper-V switches of WSL and Docker (vEthernet).
 	skip := []string{"lo", "utun", "bridge", "docker", "br-", "veth", "vmnet", "vboxnet",
-		"awdl", "llw", "anpi", "ap", "gif", "stf", "tun", "tap", "zt", "tailscale", "wg", "virbr", "cni", "flannel"}
+		"awdl", "llw", "anpi", "ap", "gif", "stf", "tun", "tap", "zt", "tailscale", "wg", "virbr", "cni", "flannel",
+		"vEthernet", "Tailscale", "ZeroTier"}
 	var best string
 	bestRank := 99
 	for _, ifc := range ifaces {
@@ -449,9 +473,11 @@ func lanIP() string {
 	return best
 }
 
-// ifaceRank prefers the usual names of wired and Wi-Fi interfaces.
+// ifaceRank prefers the usual names of wired and Wi-Fi interfaces: macOS
+// and Linux names, then the Windows defaults "Ethernet" and "Wi-Fi". Names
+// of three letters or fewer also match as prefixes, such as en5 or wlp2s0.
 func ifaceRank(name string) int {
-	for i, p := range []string{"en0", "en1", "eth0", "wlan0", "en", "eth", "wl"} {
+	for i, p := range []string{"en0", "en1", "eth0", "wlan0", "Ethernet", "Wi-Fi", "en", "eth", "wl"} {
 		if name == p || (len(p) <= 3 && strings.HasPrefix(name, p)) {
 			return i
 		}

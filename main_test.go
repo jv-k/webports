@@ -82,4 +82,15 @@ func TestShortPathAndSystem(t *testing.T) {
 	if !isSystem("/System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter") || isSystem("node server.js") {
 		t.Error("isSystem is wrong")
 	}
+	t.Setenv("SystemRoot", `C:\WINDOWS`)
+	for args, want := range map[string]bool{
+		`C:\Windows\System32\svchost.exe -k LocalService`: true,
+		`"c:\windows\system32\spoolsv.exe"`:               true,
+		`"C:\Program Files\nodejs\node.exe" server.js`:    false,
+		`C:\WindowsApps\tool.exe`:                         false,
+	} {
+		if got := isSystem(args); got != want {
+			t.Errorf("isSystem(%q) = %v, want %v", args, got, want)
+		}
+	}
 }

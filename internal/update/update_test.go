@@ -2,6 +2,7 @@ package update
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -12,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -32,9 +34,30 @@ func tarGz(t *testing.T, files map[string]string) []byte {
 	return buf.Bytes()
 }
 
+// zipOf builds a .zip holding the given files.
+func zipOf(t *testing.T, files map[string]string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, body := range files {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = w.Write([]byte(body))
+	}
+	_ = zw.Close()
+	return buf.Bytes()
+}
+
 // fakeReleases serves /releases/latest and one release's assets, the way
-// GitHub does.
+// GitHub does, with archive as the linux/amd64 archive.
 func fakeReleases(t *testing.T, version string, archive []byte, sums string) *httptest.Server {
+	return fakeRelease(t, version, "webports_"+version+"_linux_amd64.tar.gz", archive, sums)
+}
+
+// fakeRelease is fakeReleases for an archive with any name.
+func fakeRelease(t *testing.T, version, asset string, archive []byte, sums string) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/releases/latest", func(w http.ResponseWriter, r *http.Request) {
@@ -42,7 +65,7 @@ func fakeReleases(t *testing.T, version string, archive []byte, sums string) *ht
 	})
 	prefix := "/releases/download/v" + version + "/"
 	mux.HandleFunc(prefix+"checksums.txt", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(sums)) })
-	mux.HandleFunc(prefix+"webports_"+version+"_linux_amd64.tar.gz", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(archive) })
+	mux.HandleFunc(prefix+asset, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(archive) })
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv
@@ -78,7 +101,8 @@ func TestLatestAndReplace(t *testing.T) {
 	if string(got) != "new binary" {
 		t.Fatalf("binary = %q", got)
 	}
-	if fi, _ := os.Stat(exe); fi.Mode().Perm() != 0o755 {
+	// Windows has no execute bit to keep.
+	if fi, _ := os.Stat(exe); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o755 {
 		t.Fatalf("mode = %v", fi.Mode())
 	}
 	left, _ := filepath.Glob(filepath.Join(filepath.Dir(exe), ".webports-update-*"))
@@ -157,5 +181,35 @@ func TestNewer(t *testing.T) {
 		if got := Newer(c.a, c.b); got != c.want {
 			t.Errorf("Newer(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
 		}
+	}
+}
+
+// TestReplaceWindows updates a Windows release binary: the archive is a .zip
+// holding webports.exe, and the old binary is moved to webports.exe.old
+// before the new one takes its name. It runs on every platform, as the
+// Updater's GOOS field, not the test machine, picks the Windows path.
+func TestReplaceWindows(t *testing.T) {
+	archive := zipOf(t, map[string]string{"LICENSE": "mit", "webports.exe": "new binary"})
+	sum := sha256.Sum256(archive)
+	asset := "webports_0.2.0_windows_amd64.zip"
+	srv := fakeRelease(t, "0.2.0", asset, archive, hex.EncodeToString(sum[:])+"  "+asset+"\n")
+
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "webports.exe")
+	_ = os.WriteFile(exe, []byte("old binary"), 0o755)
+	_ = os.WriteFile(exe+".old", []byte("left by the update before"), 0o644)
+	u := newUpdater(srv, exe, Binary)
+	u.GOOS = "windows"
+	if p := u.Plan("0.2.0"); !strings.Contains(p, asset) {
+		t.Errorf("Plan = %q, want it to name %s", p, asset)
+	}
+	if err := u.Apply(context.Background(), "0.2.0"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(exe); string(got) != "new binary" {
+		t.Fatalf("binary = %q", got)
+	}
+	if got, _ := os.ReadFile(exe + ".old"); string(got) != "old binary" {
+		t.Fatalf("webports.exe.old = %q, want the old binary", got)
 	}
 }
