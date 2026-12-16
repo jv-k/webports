@@ -1,0 +1,4 @@
+.scratch/
+/webports
+/dist/
+.DS_Store

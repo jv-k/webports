@@ -1,0 +1,50 @@
+# Vets and tests on Linux and macOS for every push to main and every pull
+# request. The listener scan has one code path per OS, so both must pass.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Check formatting
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go vet ./...
+      - run: go test -race ./...
+      # A real run: start a web server and check that webports lists it.
+      - name: Smoke test
+        run: |
+          go build -o webports .
+          python3 -m http.server 18765 --bind 127.0.0.1 >/dev/null 2>&1 &
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:18765/ >/dev/null && break; sleep 0.5; done
+          ./webports --all
+          ./webports --json | tee out.json
+          grep -q '"port": 18765' out.json
+          grep -q '"kind": "Python http.server"' out.json
+      - name: Cross-compile
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          GOOS=darwin GOARCH=arm64 go build -o /dev/null .
+          GOOS=freebsd go build -o /dev/null .
+          GOOS=windows go build -o /dev/null .
