@@ -1,5 +1,5 @@
-# Builds the release binaries and the GitHub release when a vX.Y.Z tag is
-# pushed. See .github/workflows/release.yml.
+# Builds the release binaries and attaches them to the GitHub release when a
+# vX.Y.Z tag is pushed. See .github/workflows/release.yml and RELEASING.md.
 version: 2
 
 builds:
@@ -16,14 +16,21 @@ archives:
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     files: [LICENSE, README.md]
 
+# The Homebrew formula builds from this source archive. It is a release
+# asset, so its bytes never change, unlike GitHub's archive/refs/tags
+# tarballs, which GitHub can regenerate with a new checksum.
+source:
+  enabled: true
+  name_template: "{{ .ProjectName }}-{{ .Version }}"
+  prefix_template: "{{ .ProjectName }}-{{ .Version }}/"
+
 checksum:
   name_template: checksums.txt
 
+# VerBump publishes the release with its notes before this workflow runs, so
+# GoReleaser keeps them and only adds the assets.
+release:
+  mode: keep-existing
+
 changelog:
-  sort: asc
-  filters:
-    exclude:
-      - "^docs"
-      - "^test"
-      - "^ci"
-      - "^chore"
+  disable: true

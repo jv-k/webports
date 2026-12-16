@@ -34,14 +34,7 @@ jobs:
       - run: go test -race ./...
       # A real run: start a web server and check that webports lists it.
       - name: Smoke test
-        run: |
-          go build -o webports .
-          python3 -m http.server 18765 --bind 127.0.0.1 >/dev/null 2>&1 &
-          for i in $(seq 1 20); do curl -fs http://127.0.0.1:18765/ >/dev/null && break; sleep 0.5; done
-          ./webports --all
-          ./webports --json | tee out.json
-          grep -q '"port": 18765' out.json
-          grep -q '"kind": "Python http.server"' out.json
+        run: bash scripts/smoke.sh
       - name: Cross-compile
         if: matrix.os == 'ubuntu-latest'
         run: |

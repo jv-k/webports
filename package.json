@@ -1,0 +1,19 @@
+{
+  "name": "webports",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Dev and release scripts for the webports Go command.",
+  "scripts": {
+    "test": "go test -race ./...",
+    "build": "go build -o webports .",
+    "preflight": "bash scripts/preflight.sh",
+    "bump-release": "verbump -c -p origin --release",
+    "screenshots": "bash scripts/screenshots.sh",
+    "screenshots:help": "bash scripts/screenshots.sh help",
+    "screenshots:table": "bash scripts/screenshots.sh table",
+    "screenshots:wordmark": "bash scripts/screenshots.sh wordmark"
+  },
+  "devDependencies": {
+    "@jv-k/verbump": "^4.5.0"
+  }
+}

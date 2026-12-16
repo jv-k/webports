@@ -1,0 +1,24 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    devDependencies:
+      '@jv-k/verbump':
+        specifier: ^4.5.0
+        version: 4.5.0
+
+packages:
+
+  '@jv-k/verbump@4.5.0':
+    resolution: {integrity: sha512-M4rSY/UANBRyHNlX8aTYA7eGUHvXr0yHHgJ8dj+00t2C4ayUIh2LpOitDyffxTI553r0Tvmk7imDUqceZS3JUw==}
+    engines: {node: '>=18'}
+    hasBin: true
+
+snapshots:
+
+  '@jv-k/verbump@4.5.0': {}

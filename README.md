@@ -1,27 +1,29 @@
-# webports
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jv-k/webports/main/img/wordmark-dark.png">
+    <img src="https://raw.githubusercontent.com/jv-k/webports/main/img/wordmark-light.png" alt="webports" width="300">
+  </picture>
+</h1>
 
-[![CI](https://github.com/jv-k/webports/actions/workflows/ci.yml/badge.svg)](https://github.com/jv-k/webports/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/jv-k/webports)](https://github.com/jv-k/webports/releases)
-[![Go Reference](https://pkg.go.dev/badge/github.com/jv-k/webports.svg)](https://pkg.go.dev/github.com/jv-k/webports)
+<div align="center">
+  <p>
+    <a href="https://github.com/jv-k/webports/actions/workflows/ci.yml"><img src="https://github.com/jv-k/webports/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+    <a href="https://github.com/jv-k/webports/releases/latest"><img src="https://img.shields.io/github/v/release/jv-k/webports" alt="Latest release"></a>
+    <a href="https://pkg.go.dev/github.com/jv-k/webports"><img src="https://pkg.go.dev/badge/github.com/jv-k/webports.svg" alt="Go reference"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-blue.svg" alt="MIT licence"></a>
+  </p>
+  <p><strong>Lists the web servers running on your machine, in a table that fits the terminal.</strong></p>
+  <img src="https://raw.githubusercontent.com/jv-k/webports/main/img/table.png" alt="webports lists four servers in a table with rounded borders: Node on port 3000, Vite on 5173, Python's http.server on 8000 and PHP on 8080, each with its PID, URL, page title and project folder.">
+</div>
 
-`webports` lists the web servers that run on your machine. It finds every
-listening TCP port, sends each port one `GET /` request, and keeps the ports
-that answer in HTTP or HTTPS. It does not guess from process names or from a
-list of known ports, so it finds any web server: Next.js, Vite, Rails, Django,
-`python -m http.server`, a Docker container, nginx or a Go binary.
+`webports` finds every listening TCP port, asks each one for its home page,
+and lists the ports that answer with one. It does not guess from process
+names or a list of known ports, so it finds any web server: Next.js, Vite,
+Rails, Django, `python -m http.server`, PHP, a Docker container, nginx or a Go
+binary.
 
-```
-┌──────┬──────┬────────────────┬───────────────────────┬──────────────────────────┬─────────────────────┬──────────────────────┐
-│ PORT │ PID  │ KIND           │ URL                   │ NETWORK                  │ TITLE               │ DIR                  │
-├──────┼──────┼────────────────┼───────────────────────┼──────────────────────────┼─────────────────────┼──────────────────────┤
-│ 3000 │ 4242 │ Next.js        │ http://localhost:3000 │ http://192.168.1.20:3000 │ Acme Dashboard      │ ~/Dev/acme/dashboard │
-│ 5173 │ 818  │ Vite           │ http://localhost:5173 │                          │ Ice Climber         │ ~/Dev/game           │
-│ 8000 │ 9120 │ Django         │ http://localhost:8000 │                          │ Site administration │ ~/Dev/shop           │
-│ 8080 │ 1337 │ Docker (nginx) │ http://localhost:8080 │ http://192.168.1.20:8080 │ Welcome to nginx!   │ /                    │
-└──────┴──────┴────────────────┴───────────────────────┴──────────────────────────┴─────────────────────┴──────────────────────┘
-4 web servers. 6 more listening ports not shown; --all lists them.
-Stop one with: kill <PID>
-```
+A port that answers only with an error and no page, such as a tool's internal
+API, is not a web server you would open, so it is hidden. `--all` shows it.
 
 ## The table fits the terminal
 
@@ -31,21 +33,17 @@ Stop one with: kill <PID>
 2. As the terminal narrows, TITLE, DIR and KIND get shorter, with an
    ellipsis. A path loses its start, so the project name at the end stays
    visible.
-3. Next, columns drop out in this order: TITLE, NETWORK, PORT (the URL
-   already shows the port), then KIND.
+3. Next, columns drop out in this order: TITLE, NETWORK, STATUS, PORT (the
+   URL already shows the port), then KIND.
 4. When even the smallest table does not fit, each server prints as a short
-   block of lines:
+   card with a bar in the colour of its kind:
 
-```
-:3000  Next.js  pid 4242
-  http://localhost:3000
-  http://192.168.1.20:3000
-  Acme Dashboard
-  ~/Dev/acme/dashboard
-```
+<p align="center">
+  <img src="https://raw.githubusercontent.com/jv-k/webports/main/img/narrow.png" alt="The same four servers at 44 columns, each as a card: the port, kind and PID on the first line, then the URL, the page title and the folder beside a coloured bar." width="420">
+</p>
 
-When the output goes to a pipe or a file, there is no width limit and
-nothing is cut. Use `--width N` to lay out for a given width.
+When the output goes to a pipe or a file, it is plain text with no width
+limit, and nothing is cut. Use `--width N` to lay out for a given width.
 
 ## Install
 
@@ -66,13 +64,18 @@ Or download a binary for macOS or Linux from the
 
 ## Use
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/jv-k/webports/main/img/screenshot.png" alt="webports --help: the gradient wordmark, the version, and the usage, commands, flags, environment and examples." width="700">
+</p>
+
 ```
-webports            list the web servers
-webports --all      also list ports that do not answer HTTP, and the web
-                    servers that are part of the operating system
-webports --json     print JSON, for scripts
-webports -w 80      lay out for 80 columns
-webports -t 2s      wait up to 2 seconds for each port (default 800ms)
+webports              list the web servers
+webports --all        also list ports that answer only with an error, ports
+                      that do not speak HTTP, and the system's own servers
+webports --json       print JSON, for scripts
+webports -w 80        lay out for 80 columns
+webports -t 2s        wait up to 2 seconds for each port (default 800ms)
+webports update       update to the latest release
 ```
 
 Each row shows:
@@ -82,13 +85,27 @@ Each row shows:
 | PORT    | The TCP port.                                                        |
 | PID     | The process ID. Stop the server with `kill <PID>`.                   |
 | KIND    | The kind of server, from its command line and its response headers. |
-| URL     | The local address to open.                                           |
+| STATUS  | The HTTP status, with `--all`, for a port that answers with an error. |
+| URL     | The local address to open. Terminals that support links make it clickable. |
 | NETWORK | The address for other devices on your network, if the server listens on every interface. |
 | TITLE   | The `<title>` of the page at `/`.                                    |
-| DIR     | The folder the server runs from.                                     |
+| DIR     | The folder the server runs from, with the project in bold.           |
 
-Colour is on when the output is a terminal. `--no-color` or the `NO_COLOR`
-environment variable turns it off.
+Colour is on when the output is a terminal, and it follows a light or a dark
+background. `--no-color` or `NO_COLOR` turns colour off, and
+`WEBPORTS_THEME=light` or `dark` skips the question to the terminal.
+
+## Update
+
+```sh
+webports update            # install the latest release
+webports update --dry-run  # show what it would do
+```
+
+`webports update` uses the tool that installed it: `brew upgrade` for
+Homebrew, `go install` for a Go install. A binary from the releases page
+downloads the new archive, checks it against the release's `checksums.txt`,
+and replaces itself. A failed check leaves the old binary as it was.
 
 ## How it works
 
@@ -102,9 +119,12 @@ environment variable turns it off.
    proxy.
 3. **Name the server.** It matches the command line against known tools,
    then reads the `X-Powered-By` and `Server` headers.
-4. **Hide noise.** By default it hides ports that do not answer HTTP (such as
-   databases) and the web servers of the operating system (such as AirPlay
-   on macOS and CUPS on Linux). `--all` shows them.
+4. **Keep the web servers.** A port is listed when it answers with a status
+   below 400 or with an HTML page. A known dev server that is too busy to
+   answer, for example while it builds its first page, is listed too. Ports
+   that answer only with an error, ports that do not speak HTTP (such as
+   databases), and the operating system's own servers (such as AirPlay on
+   macOS and CUPS on Linux) are hidden unless you pass `--all`.
 
 ### Things to know
 
@@ -120,10 +140,10 @@ environment variable turns it off.
 ```sh
 go test -race ./...
 go run .
+pnpm screenshots   # render the README pictures (CI does this on main)
 ```
 
-Releases are built by [GoReleaser](https://goreleaser.com) when a `vX.Y.Z`
-tag is pushed.
+To cut a release, see [RELEASING.md](RELEASING.md).
 
 ## Licence
 

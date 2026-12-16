@@ -1,0 +1,9 @@
+# VerBump config. package.json holds the version: VerBump reads and bumps it,
+# and tags vX.Y.Z. The Go binary takes its version from that tag at build
+# time (GoReleaser, Homebrew and go install all do), so no Go file is bumped.
+
+# Release gates. VerBump runs the first after its own preflights and before it
+# touches a file, and the second after the tag exists and before anything is
+# pushed; a non-zero exit stops the release. --no-hooks skips both for one run.
+PRE_BUMP_CMD="bash scripts/preflight.sh"
+POST_TAG_CMD="bash scripts/postflight.sh"

@@ -1,0 +1,126 @@
+name: Screenshots
+
+# Renders the README pictures and commits them to main, as jv-k's other
+# tools do. Every picture is a still PNG: there is no animated demo.
+#
+#   img/screenshot.png      freeze, `webports --help`
+#   img/table.png           freeze, a real `webports` run, 104 columns wide
+#   img/narrow.png          freeze, the same run, 44 columns wide
+#   img/wordmark-dark.png,  rsvg-convert, the wordmark from internal/brand
+#   img/wordmark-light.png
+#
+# The table shots list the four servers that scripts/demo-servers.sh starts
+# on this clean runner: Vite, Node, Python and PHP, all on 127.0.0.1.
+#
+# Freeze is installed as a sha256-pinned release binary.
+#
+# Triggers: pushes to main that change the output (path-filtered), every
+# published release (the help shows the version), and by hand. The bot
+# commit touches only img/, outside the path filter, so a render never
+# starts another one.
+# Locally: pnpm screenshots (a local run lists your own servers too).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '*.go'
+      - 'internal/**'
+      - 'cmd/**'
+      - 'scripts/screenshots.sh'
+      - 'scripts/demo-servers.sh'
+      - '.github/workflows/screenshots.yml'
+  release:
+    types: [published]
+  workflow_dispatch:
+
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  FREEZE_VERSION: "0.2.2"
+  # sha256 of freeze_0.2.2_Linux_x86_64.tar.gz, from the release's
+  # checksums.txt.
+  FREEZE_SHA256: "012fdbdd16c0c19570f9052aac34d16d93d7d0d3b565b05374cc59492f53539b"
+
+jobs:
+  render:
+    name: Render the README pictures
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install JetBrains Mono, rsvg-convert and PHP
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y fonts-jetbrains-mono librsvg2-bin php-cli
+          fc-cache -f
+
+      - name: Install freeze (sha256-pinned release binary)
+        run: |
+          curl -fsSL -o freeze.tar.gz \
+            "https://github.com/charmbracelet/freeze/releases/download/v${FREEZE_VERSION}/freeze_${FREEZE_VERSION}_Linux_x86_64.tar.gz"
+          echo "${FREEZE_SHA256}  freeze.tar.gz" | sha256sum -c -
+          tar -xzf freeze.tar.gz --wildcards '*/freeze' --strip-components=1
+          sudo install -m 0755 freeze /usr/local/bin/freeze
+          rm -f freeze.tar.gz freeze
+          freeze --version
+
+      - name: Render
+        run: bash scripts/screenshots.sh all
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: |
+            img/screenshot.png
+            img/table.png
+            img/narrow.png
+            img/wordmark-dark.png
+            img/wordmark-light.png
+          retention-days: 7
+          if-no-files-found: error
+
+  commit:
+    name: Commit the pictures to main
+    needs: [render]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: true
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: screenshots
+          path: img
+
+      - name: Commit the pictures
+        uses: stefanzweifel/git-auto-commit-action@v7
+        with:
+          branch: main
+          file_pattern: img/screenshot.png img/table.png img/narrow.png img/wordmark-dark.png img/wordmark-light.png
+          commit_message: "docs(img): regenerate README pictures"
+          commit_user_name: "github-actions[bot]"
+          commit_user_email: "41898282+github-actions[bot]@users.noreply.github.com"
+          commit_author: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
