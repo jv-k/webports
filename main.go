@@ -157,7 +157,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "webports:", err)
 		return 1
 	}
-	if tty {
+	// The summary is for people: show it on a terminal, or when colour is
+	// forced (CLICOLOR_FORCE), but not in plain output piped to a script.
+	if tty || opt.Profile > colorprofile.NoTTY {
 		_ = render.Summary(stdout, countHTTP(shown), hidden, opt)
 	}
 	return 0

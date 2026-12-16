@@ -47,14 +47,18 @@ mkdir -p img .scratch/bin
 go build -ldflags "-X main.version=${version}" -o .scratch/bin/webports .
 export PATH="$REPO_ROOT/.scratch/bin:$PATH"
 
-# Dark colours on the dark window, without asking the terminal.
-export WEBPORTS_THEME=dark COLORTERM=truecolor
+# Colour on, though the output goes to a pipe, and dark colours on the dark
+# window, without asking the terminal.
+export CLICOLOR_FORCE=1 WEBPORTS_THEME=dark COLORTERM=truecolor
 
-# shoot <output.png> <command>: runs the command in a pseudo-terminal and
-# draws its output in a window with the Monokai Pro "Carbon" background of
-# jv-k's other tools.
+# shoot <output.png> <webports args...>: runs webports and draws its coloured
+# output in a window with the Monokai Pro "Carbon" background of jv-k's
+# other tools. The output is piped in: freeze --execute captured nothing on
+# Linux runners.
 shoot() {
-  freeze --execute "$2" --output "$1" \
+  local out="$1"
+  shift
+  webports "$@" | freeze --language ansi --output "$out" \
     --window --background "#191816" --margin 0 --padding 20,28 \
     --border.radius 10 --font.family "JetBrains Mono" --font.size 15 --line-height 1.3
 }
@@ -67,14 +71,14 @@ render_wordmark() {
 }
 
 render_help() {
-  shoot img/screenshot.png "webports --help --width 96"
+  shoot img/screenshot.png --help --width 96
 }
 
 render_table() {
   bash scripts/demo-servers.sh start
   trap 'bash scripts/demo-servers.sh stop' EXIT
-  shoot img/table.png "webports --width 104"
-  shoot img/narrow.png "webports --width 44"
+  shoot img/table.png --width 104
+  shoot img/narrow.png --width 44
 }
 
 case "$target" in
