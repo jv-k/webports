@@ -16,7 +16,7 @@ func TestFlags(t *testing.T) {
 	}
 	out.Reset()
 	errOut.Reset()
-	if code := run([]string{"--nope"}, &out, &errOut); code != 2 || !strings.Contains(errOut.String(), "Usage:") {
+	if code := run([]string{"--nope"}, &out, &errOut); code != 2 || !strings.Contains(errOut.String(), "webports --help") {
 		t.Errorf("--nope: code %d, stderr %q", code, errOut.String())
 	}
 	errOut.Reset()
@@ -24,8 +24,17 @@ func TestFlags(t *testing.T) {
 		t.Errorf("extra arg: code %d, stderr %q", code, errOut.String())
 	}
 	errOut.Reset()
-	if code := run([]string{"-h"}, &out, &errOut); code != 0 || !strings.Contains(errOut.String(), "--json") {
-		t.Errorf("-h: code %d", code)
+	out.Reset()
+	if code := run([]string{"-h"}, &out, &errOut); code != 0 || !strings.Contains(out.String(), "--json") ||
+		!strings.Contains(out.String(), "update") || strings.Contains(out.String(), "\x1b[") {
+		t.Errorf("-h: code %d, out %q", code, out.String())
+	}
+	out.Reset()
+	if code := run([]string{"update", "--nope"}, &out, &errOut); code != 2 {
+		t.Errorf("update --nope: code %d", code)
+	}
+	if code := run([]string{"update", "-h"}, &out, &errOut); code != 0 || !strings.Contains(out.String(), "--dry-run") {
+		t.Errorf("update -h: code %d, out %q", code, out.String())
 	}
 	errOut.Reset()
 	if code := run([]string{"--timeout", "0s"}, &out, &errOut); code != 2 {

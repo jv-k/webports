@@ -150,3 +150,32 @@ func TestTitle(t *testing.T) {
 		}
 	}
 }
+
+func TestSite(t *testing.T) {
+	cases := []struct {
+		r    Result
+		want bool
+	}{
+		{Result{HTTP: true, Status: 200}, true},
+		{Result{HTTP: true, Status: 301}, true},
+		{Result{HTTP: true, Status: 404}, false},
+		{Result{HTTP: true, Status: 403}, false},
+		{Result{HTTP: true, Status: 404, HTML: true}, true},
+		{Result{HTTP: true, Status: 0}, true}, // a busy dev server, listed without an answer
+		{Result{Status: 200}, false},
+	}
+	for _, c := range cases {
+		if got := c.r.Site(); got != c.want {
+			t.Errorf("%+v.Site() = %v, want %v", c.r, got, c.want)
+		}
+	}
+}
+
+func TestProbeErrorOnlyEndpoint(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	res := Probe(context.Background(), []string{"127.0.0.1"}, portOf(t, srv.Listener.Addr().String()), time.Second, ua)
+	if !res.HTTP || res.Status != 404 || res.HTML || res.Site() {
+		t.Fatalf("got %+v, want an HTTP answer that is not a site", res)
+	}
+}

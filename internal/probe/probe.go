@@ -25,6 +25,7 @@ type Result struct {
 	Server    string // Server response header
 	PoweredBy string // X-Powered-By response header
 	Title     string // text of the page's <title> element, if any
+	HTML      bool   // the answer is an HTML page
 	TimedOut  bool   // the port took the connection but sent no answer in time
 
 	tlsHint bool // a plain HTTP 400 answer that asks for TLS instead
@@ -106,12 +107,21 @@ func try(ctx context.Context, scheme, host string, port int, timeout time.Durati
 		PoweredBy: resp.Header.Get("X-Powered-By"),
 	}
 	if strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "html") || looksHTML(body) {
+		res.HTML = true
 		res.Title = Title(body)
 	}
 	if scheme == "http" && res.Status == http.StatusBadRequest && mentionsTLS(body) {
 		res.tlsHint = true
 	}
 	return res, nil
+}
+
+// Site reports whether the answer shows a web page or app: a status below
+// 400, or an HTML page whatever its status. A port that answers only with an
+// error and no page, such as a 404 in plain text, is an API or a tool's
+// internal endpoint rather than something to open in a browser.
+func (r Result) Site() bool {
+	return r.HTTP && (r.Status < 400 || r.HTML || r.Title != "")
 }
 
 // plainToTLS reports whether a plain HTTP answer says the port expects TLS,

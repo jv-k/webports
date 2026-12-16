@@ -3,54 +3,16 @@ package render
 import (
 	"strings"
 	"unicode"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
-// runeWidth is the number of terminal cells a rune takes: 0 for combining
-// marks and zero-width characters, 2 for wide East Asian characters and most
-// emoji, 1 otherwise. It is an approximation that is right for the text a
-// port list shows: paths, URLs and page titles.
-func runeWidth(r rune) int {
-	switch {
-	case r == 0x200B || r == 0x200C || r == 0x200D || r == 0xFEFF:
-		return 0
-	case unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Me, r):
-		return 0
-	case r >= 0xFE00 && r <= 0xFE0F: // variation selectors
-		return 0
-	case isWide(r):
-		return 2
-	}
-	return 1
-}
-
-func isWide(r rune) bool {
-	return (r >= 0x1100 && r <= 0x115F) || // Hangul Jamo
-		(r >= 0x2E80 && r <= 0x303E) || // CJK radicals, punctuation
-		(r >= 0x3041 && r <= 0x33FF) || // Kana, CJK symbols
-		(r >= 0x3400 && r <= 0x4DBF) || // CJK extension A
-		(r >= 0x4E00 && r <= 0x9FFF) || // CJK unified ideographs
-		(r >= 0xA000 && r <= 0xA4CF) || // Yi
-		(r >= 0xAC00 && r <= 0xD7A3) || // Hangul syllables
-		(r >= 0xF900 && r <= 0xFAFF) || // CJK compatibility ideographs
-		(r >= 0xFE30 && r <= 0xFE4F) || // CJK compatibility forms
-		(r >= 0xFF00 && r <= 0xFF60) || // fullwidth forms
-		(r >= 0xFFE0 && r <= 0xFFE6) ||
-		(r >= 0x1F300 && r <= 0x1F64F) || // pictographs, emoticons
-		(r >= 0x1F900 && r <= 0x1F9FF) || // supplemental symbols
-		(r >= 0x1FA70 && r <= 0x1FAFF) ||
-		(r >= 0x20000 && r <= 0x3FFFD) // CJK extensions B and later
-}
-
-// Width is the number of terminal cells s takes.
-func Width(s string) int {
-	n := 0
-	for _, r := range s {
-		n += runeWidth(r)
-	}
-	return n
-}
-
 const ellipsis = "…"
+
+// Width is the number of terminal cells s takes. It ignores ANSI escape
+// sequences and counts wide characters and emoji as two cells, the same way
+// Lip Gloss measures them.
+func Width(s string) int { return ansi.StringWidth(s) }
 
 // TruncRight shortens s to at most w cells, ending in "…" if it was cut.
 func TruncRight(s string, w int) string {
@@ -60,40 +22,28 @@ func TruncRight(s string, w int) string {
 	if w <= 0 {
 		return ""
 	}
-	var b strings.Builder
-	used := 0
-	for _, r := range s {
-		rw := runeWidth(r)
-		if used+rw > w-1 {
-			break
-		}
-		b.WriteRune(r)
-		used += rw
-	}
-	return b.String() + ellipsis
+	return ansi.Truncate(s, w, ellipsis)
 }
 
 // TruncLeft shortens s to at most w cells by cutting from the start, so the
 // end of a path, which names the project, stays visible.
 func TruncLeft(s string, w int) string {
-	if Width(s) <= w {
+	sw := Width(s)
+	if sw <= w {
 		return s
 	}
 	if w <= 0 {
 		return ""
 	}
-	rs := []rune(s)
-	used := 0
-	i := len(rs)
-	for i > 0 {
-		rw := runeWidth(rs[i-1])
-		if used+rw > w-1 {
-			break
-		}
-		used += rw
-		i--
+	// Remove enough cells from the left to make room for the ellipsis. A
+	// wide character at the cut can leave one cell too many, so cut again.
+	n := sw - w + 1
+	out := ansi.TruncateLeft(s, n, ellipsis)
+	for Width(out) > w && n < sw {
+		n++
+		out = ansi.TruncateLeft(s, n, ellipsis)
 	}
-	return ellipsis + string(rs[i:])
+	return out
 }
 
 // Clean removes control characters, so text from a web page cannot move the

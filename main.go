@@ -19,6 +19,8 @@ import (
 	"sync"
 	"time"
 
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"golang.org/x/term"
 
 	"github.com/jv-k/webports/internal/kind"
@@ -30,31 +32,6 @@ import (
 // version is set at build time by the release build. A plain
 // "go install ...@vX.Y.Z" reads it from the module's build info instead.
 var version = ""
-
-const usage = `webports lists the web servers running on this machine.
-
-It finds every listening TCP port, sends each one a GET / request, and keeps
-the ports that answer HTTP or HTTPS. Each row shows the port, the process ID,
-the kind of server, its local and network addresses, the page title and the
-folder the server runs from. The table fits the terminal width.
-
-Usage:
-  webports [flags]
-
-Flags:
-  -a, --all            also list ports that do not answer HTTP, and the web
-                       servers that are part of the operating system
-      --json           print JSON instead of a table
-  -w, --width N        lay out for N columns (0 means no limit); the default
-                       is the terminal width, or no limit when piped
-  -t, --timeout D      time to wait for each port to answer (default 800ms)
-      --no-color       print without colour (NO_COLOR also turns it off)
-  -v, --version        print the version
-  -h, --help           print this help
-
-Without root, webports sees only your own processes. Run it with sudo to see
-servers that other users run.
-`
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
@@ -69,14 +46,13 @@ type config struct {
 	version bool
 }
 
-// errShown is a flag error that has already been printed with the usage.
+// errShown is an error that has already been printed.
 var errShown = errors.New("usage error")
 
 func parseFlags(args []string, stderr io.Writer) (config, error) {
 	var c config
 	fs := flag.NewFlagSet("webports", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	fs.Usage = func() { fmt.Fprint(stderr, usage) }
+	fs.SetOutput(io.Discard) // errors are printed below, help by run
 	fs.BoolVar(&c.all, "all", false, "")
 	fs.BoolVar(&c.all, "a", false, "")
 	fs.BoolVar(&c.json, "json", false, "")
@@ -91,28 +67,37 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 		if errors.Is(err, flag.ErrHelp) {
 			return c, err
 		}
-		return c, errShown // the flag package printed the error and the usage
+		usageError(stderr, "%v", err)
+		return c, errShown
 	}
 	if fs.NArg() > 0 {
-		fmt.Fprintf(stderr, "webports: unexpected argument %q\n\n", fs.Arg(0))
-		fs.Usage()
+		usageError(stderr, "unexpected argument %q", fs.Arg(0))
 		return c, errShown
 	}
 	if c.timeout <= 0 {
-		return c, errors.New("--timeout must be more than 0")
+		usageError(stderr, "--timeout must be more than 0")
+		return c, errShown
 	}
 	return c, nil
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "update" {
+		return runUpdate(args[1:], stdout, stderr)
+	}
 	cfg, err := parseFlags(args, stderr)
 	if errors.Is(err, flag.ErrHelp) {
+		width := -1
+		if cfg.width >= 0 {
+			width = cfg.width
+		} else {
+			width = terminalWidth(stdout, isTerminal(stdout))
+		}
+		p := colorProfile(stdout, cfg.noColor)
+		writeHelp(stdout, width, p, darkBackground(p))
 		return 0
 	}
 	if err != nil {
-		if !errors.Is(err, errShown) {
-			fmt.Fprintln(stderr, "webports:", err)
-		}
 		return 2
 	}
 	if cfg.version {
@@ -133,7 +118,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	shown := servers[:0:0]
 	hidden := 0
 	for _, s := range servers {
-		if cfg.all || (s.HTTP && !isSystem(s.Args)) {
+		if cfg.all || (s.Site() && !isSystem(s.Args)) {
 			shown = append(shown, s)
 		} else {
 			hidden++
@@ -149,13 +134,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if width < 0 {
 		width = terminalWidth(stdout, tty)
 	}
-	color := tty && !cfg.noColor && os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb"
-	dim := func(s string) string {
-		if color {
-			return "\x1b[2m" + s + "\x1b[0m"
-		}
-		return s
-	}
+	opt := render.Options{Width: width, Profile: colorProfile(stdout, cfg.noColor)}
+	opt.Dark = darkBackground(opt.Profile)
 
 	if len(shown) == 0 {
 		msg := "No web servers found."
@@ -163,7 +143,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			msg += fmt.Sprintf(" %d more listening %s; use --all to list %s.",
 				hidden, plural(hidden, "port", "ports"), plural(hidden, "it", "them"))
 		}
-		fmt.Fprintln(stdout, render.Fit(msg, width))
+		_ = render.Message(stdout, msg, opt)
 		return 0
 	}
 
@@ -173,20 +153,40 @@ func run(args []string, stdout, stderr io.Writer) int {
 	for i, s := range shown {
 		rows[i] = toRow(s, home, lan)
 	}
-	if err := render.Render(stdout, rows, render.Options{Width: width, Color: color}); err != nil {
+	if err := render.Render(stdout, rows, opt); err != nil {
 		fmt.Fprintln(stderr, "webports:", err)
 		return 1
 	}
 	if tty {
-		summary := fmt.Sprintf("%d web %s.", countHTTP(shown), plural(countHTTP(shown), "server", "servers"))
-		if hidden > 0 {
-			summary += fmt.Sprintf(" %d more listening %s not shown; --all lists %s.",
-				hidden, plural(hidden, "port", "ports"), plural(hidden, "it", "them"))
-		}
-		fmt.Fprintln(stdout, dim(render.Fit(summary, width)))
-		fmt.Fprintln(stdout, dim(render.Fit("Stop one with: kill <PID>", width)))
+		_ = render.Summary(stdout, countHTTP(shown), hidden, opt)
 	}
 	return 0
+}
+
+// colorProfile is the colour profile for the output: what the terminal
+// supports, or plain text when the output is not a terminal. NO_COLOR and
+// --no-color keep bold and italic but drop colour.
+func colorProfile(w io.Writer, noColor bool) colorprofile.Profile {
+	p := colorprofile.Detect(w, os.Environ())
+	if noColor && p > colorprofile.ASCII {
+		p = colorprofile.ASCII
+	}
+	return p
+}
+
+// darkBackground reports whether the terminal background is dark.
+// WEBPORTS_THEME=light or dark skips the question to the terminal.
+func darkBackground(p colorprofile.Profile) bool {
+	switch strings.ToLower(os.Getenv("WEBPORTS_THEME")) {
+	case "light":
+		return false
+	case "dark":
+		return true
+	}
+	if p <= colorprofile.ASCII {
+		return true // no colour, so the answer does not matter
+	}
+	return lipgloss.HasDarkBackground(os.Stdin, os.Stdout)
 }
 
 // server is one listener with what the probe and detection found.
@@ -244,6 +244,9 @@ func toRow(s server, home, lan string) render.Row {
 		host = "localhost"
 	}
 	hostPort := net.JoinHostPort(host, r.Port)
+	if s.HTTP && s.Status >= 400 {
+		r.Status = strconv.Itoa(s.Status)
+	}
 	if s.HTTP {
 		r.URL = s.Scheme + "://" + hostPort
 		if lan != "" && s.Wildcard() {

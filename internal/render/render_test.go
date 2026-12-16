@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/charmbracelet/colorprofile"
 )
 
 func sampleRows() []Row {
@@ -19,18 +21,34 @@ func lines(s string) []string {
 	return strings.Split(strings.TrimRight(s, "\n"), "\n")
 }
 
-// Every width from very narrow to very wide gives lines that fit.
+// Every width from very narrow to very wide gives lines that fit, in plain
+// text and in colour, with and without the summary lines.
 func TestRenderFitsEveryWidth(t *testing.T) {
-	for w := 20; w <= 220; w++ {
-		var buf bytes.Buffer
-		if err := Render(&buf, sampleRows(), Options{Width: w}); err != nil {
-			t.Fatal(err)
-		}
-		for _, l := range lines(buf.String()) {
-			if Width(l) > w {
-				t.Fatalf("width %d: line is %d cells:\n%s", w, Width(l), buf.String())
+	for _, p := range []colorprofile.Profile{colorprofile.NoTTY, colorprofile.TrueColor} {
+		for w := 20; w <= 220; w++ {
+			var buf bytes.Buffer
+			opt := Options{Width: w, Profile: p, Dark: w%2 == 0}
+			if err := Render(&buf, sampleRows(), opt); err != nil {
+				t.Fatal(err)
+			}
+			if err := Summary(&buf, 3, 12, opt); err != nil {
+				t.Fatal(err)
+			}
+			for _, l := range lines(buf.String()) {
+				if Width(l) > w {
+					t.Fatalf("profile %v, width %d: line is %d cells:\n%s", p, w, Width(l), buf.String())
+				}
 			}
 		}
+	}
+}
+
+func TestSummary(t *testing.T) {
+	var buf bytes.Buffer
+	_ = Summary(&buf, 1, 2, Options{})
+	want := "1 web server, 2 more listening ports hidden (--all)\nStop one with kill <PID>\n"
+	if buf.String() != want {
+		t.Errorf("Summary = %q, want %q", buf.String(), want)
 	}
 }
 
@@ -57,13 +75,16 @@ func TestRenderPicksLayouts(t *testing.T) {
 	}
 
 	narrow := render(40)
-	if strings.Contains(narrow, "┌") {
+	if strings.Contains(narrow, "╭") {
 		t.Errorf("width 40 should list blocks, not a table:\n%s", narrow)
 	}
 	for _, want := range []string{":3000", "Next.js", "pid 4242", "http://localhost:3000", "http://192.168.1.20:3000"} {
 		if !strings.Contains(narrow, want) {
 			t.Errorf("width 40 lacks %q:\n%s", want, narrow)
 		}
+	}
+	if !strings.Contains(narrow, "┃") {
+		t.Errorf("width 40 cards should have a bar:\n%s", narrow)
 	}
 	if !strings.Contains(narrow, "…") || !strings.Contains(narrow, "feature-login") {
 		t.Errorf("width 40 should cut the path from the left:\n%s", narrow)
@@ -90,7 +111,7 @@ func TestRenderCleansControlCharacters(t *testing.T) {
 func TestColorOnlyWhenAsked(t *testing.T) {
 	var plain, color bytes.Buffer
 	_ = Render(&plain, sampleRows(), Options{Width: 200})
-	_ = Render(&color, sampleRows(), Options{Width: 200, Color: true})
+	_ = Render(&color, sampleRows(), Options{Width: 200, Profile: colorprofile.TrueColor})
 	if strings.Contains(plain.String(), "\x1b[") {
 		t.Error("colour codes without Color")
 	}
