@@ -2,6 +2,7 @@ package render
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -132,5 +133,19 @@ func TestTrunc(t *testing.T) {
 	}
 	if got := TruncRight("short", 10); got != "short" {
 		t.Errorf("TruncRight kept = %q", got)
+	}
+}
+
+func TestKindsGetDifferentColours(t *testing.T) {
+	th := newTheme(true)
+	rows := []Row{{Kind: "Node.js"}, {Kind: "Vite"}, {Kind: "Python http.server"}, {Kind: "PHP"}, {Kind: "Vite"}}
+	th.assignKinds(rows)
+	seen := map[string]string{}
+	for _, r := range rows {
+		c := fmt.Sprint(th.kindColor(r.Kind))
+		if other, ok := seen[c]; ok && other != r.Kind {
+			t.Errorf("%s and %s share colour %s", other, r.Kind, c)
+		}
+		seen[c] = r.Kind
 	}
 }

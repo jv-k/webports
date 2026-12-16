@@ -120,6 +120,7 @@ func Render(w io.Writer, rows []Row, opt Options) error {
 		rows[i] = cleanRow(rows[i])
 	}
 	th := newTheme(opt.Dark)
+	th.assignKinds(rows)
 	if opt.Width <= 0 {
 		cols := nonEmpty(layouts[0], rows)
 		return write(w, th.table(rows, cols, natural(cols, rows))+"\n", opt)
@@ -135,7 +136,8 @@ func Render(w io.Writer, rows []Row, opt Options) error {
 			}
 		}
 	}
-	return write(w, th.cards(rows, opt.Width)+"\n", opt)
+	// A blank line after the last card keeps it apart from the summary.
+	return write(w, th.cards(rows, opt.Width)+"\n\n", opt)
 }
 
 // Summary writes the lines under the table: how many servers there are,
@@ -272,6 +274,9 @@ type theme struct {
 	border, header, port, pid, status, url, network, title, dirParent, dirBase,
 	strong, faint, key lipgloss.Style
 	kinds []color.Color
+	// kindIndex maps each kind in this output to its place in kinds, so
+	// different kinds get different colours. See assignKinds.
+	kindIndex map[string]int
 }
 
 func newTheme(dark bool) theme {
@@ -305,8 +310,23 @@ func newTheme(dark bool) theme {
 	}
 }
 
-// kindColor gives each kind of server its own colour, the same on every run.
+// assignKinds gives the kinds in rows their colours in the order they first
+// appear, so up to len(kinds) different kinds never share a colour.
+func (th *theme) assignKinds(rows []Row) {
+	th.kindIndex = map[string]int{}
+	for _, r := range rows {
+		if _, ok := th.kindIndex[r.Kind]; !ok {
+			th.kindIndex[r.Kind] = len(th.kindIndex) % len(th.kinds)
+		}
+	}
+}
+
+// kindColor is the colour of a kind of server: its assigned colour, or one
+// picked from a hash of its name.
 func (th theme) kindColor(kind string) color.Color {
+	if i, ok := th.kindIndex[kind]; ok {
+		return th.kinds[i]
+	}
 	h := fnv.New32a()
 	_, _ = h.Write([]byte(kind))
 	return th.kinds[h.Sum32()%uint32(len(th.kinds))]
