@@ -13,6 +13,7 @@ import (
 	"github.com/jv-k/webports/internal/brand"
 )
 
+// main writes the dark variant unless the first argument is "light".
 func main() {
 	dark := !(len(os.Args) > 1 && os.Args[1] == "light")
 	fmt.Print(brand.SVG(dark))

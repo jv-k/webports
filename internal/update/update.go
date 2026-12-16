@@ -37,6 +37,8 @@ const (
 	GoInstall               // go install github.com/jv-k/webports@latest
 )
 
+// String names the method for the update message, as in "installed with
+// Homebrew".
 func (m Method) String() string {
 	switch m {
 	case Homebrew:
@@ -48,7 +50,8 @@ func (m Method) String() string {
 	}
 }
 
-// Updater holds what an update needs. The zero value is not usable: use New.
+// Updater holds what an update needs. Set every field: the zero value has
+// no client, base URL or command runner.
 type Updater struct {
 	Current string // the running version, such as "0.2.0", or "dev"
 	Exe     string // path of the running binary, symlinks resolved
@@ -64,9 +67,8 @@ type Updater struct {
 
 // Detect works out how the running binary was installed, from its path with
 // symlinks resolved. Homebrew keeps every formula under a Cellar folder, on
-// macOS and on Linux. stamped is true
-// when the build set main.version, which the release and Homebrew builds
-// do and "go install" does not.
+// macOS and on Linux. stamped is true when the build set main.version, which
+// the release and Homebrew builds do and "go install" does not.
 func Detect(exe string, stamped bool) Method {
 	switch {
 	case strings.Contains(exe, "/Cellar/webports/"):
@@ -85,6 +87,8 @@ func (u *Updater) Latest(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// A copy of the client that stops at the redirect, so its Location
+	// can be read; the shared client is left as it is.
 	client := *u.Client
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	resp, err := client.Do(req)
@@ -120,6 +124,8 @@ func Newer(a, b string) bool {
 	return false
 }
 
+// parse splits "X.Y.Z" (an optional "v", pre-release suffix and build
+// metadata are ignored) into its three numbers.
 func parse(v string) ([3]int, bool) {
 	var out [3]int
 	v = strings.TrimPrefix(v, "v")
@@ -151,7 +157,8 @@ func (u *Updater) Plan(latest string) string {
 	}
 }
 
-// Apply installs the given version.
+// Apply installs the given version. brew and go print their own progress
+// through Run; the download path prints nothing until it is done.
 func (u *Updater) Apply(ctx context.Context, latest string) error {
 	switch u.Method {
 	case Homebrew:
@@ -163,6 +170,8 @@ func (u *Updater) Apply(ctx context.Context, latest string) error {
 	}
 }
 
+// asset is the file name of the release archive for this platform, as
+// .goreleaser.yaml names it.
 func (u *Updater) asset(version string) string {
 	return fmt.Sprintf("webports_%s_%s_%s.tar.gz", version, u.GOOS, u.GOARCH)
 }
@@ -196,6 +205,9 @@ func (u *Updater) replace(ctx context.Context, version string) error {
 		return fmt.Errorf("%s: %w", name, err)
 	}
 
+	// The temporary file goes in the binary's own folder, so the rename
+	// below stays on one file system and is atomic. A running binary can
+	// be renamed over on macOS and Linux: the old process keeps its copy.
 	dir := filepath.Dir(u.Exe)
 	tmp, err := os.CreateTemp(dir, ".webports-update-*")
 	if err != nil {
@@ -209,6 +221,7 @@ func (u *Updater) replace(ctx context.Context, version string) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
+	// Keep the old binary's permissions.
 	mode := os.FileMode(0o755)
 	if fi, err := os.Stat(u.Exe); err == nil {
 		mode = fi.Mode().Perm()
@@ -225,6 +238,8 @@ func (u *Updater) replace(ctx context.Context, version string) error {
 // maxDownload caps a download, so a wrong URL cannot fill the disk.
 const maxDownload = 64 << 20
 
+// get downloads url into memory, up to maxDownload bytes. Anything but a
+// 200 answer is an error.
 func (u *Updater) get(ctx context.Context, url string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -238,6 +253,7 @@ func (u *Updater) get(ctx context.Context, url string) ([]byte, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("downloading %s: HTTP %d", url, resp.StatusCode)
 	}
+	// Read one byte past the cap, to tell "exactly at the cap" from "over".
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxDownload+1))
 	if err != nil {
 		return nil, fmt.Errorf("downloading %s: %w", url, err)
@@ -261,7 +277,8 @@ func checksumFor(sums []byte, name string) (string, error) {
 	return "", fmt.Errorf("checksums.txt has no entry for %s: is there a release for this platform?", name)
 }
 
-// extract returns the contents of the file called name in a .tar.gz.
+// extract returns the contents of the file called name in a .tar.gz. Only a
+// regular file matches, so a link in the archive is never followed.
 func extract(archive []byte, name string) ([]byte, error) {
 	gz, err := gzip.NewReader(strings.NewReader(string(archive)))
 	if err != nil {

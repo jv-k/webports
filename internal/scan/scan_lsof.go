@@ -24,6 +24,8 @@ func Listeners(ctx context.Context) ([]Listener, error) {
 		return ls, nil
 	}
 
+	// One more lsof and one ps for all the processes together, not one per
+	// process, so the scan stays fast with many listeners.
 	pids := pidList(ls)
 	// Both lookups are best effort: a process can exit between the calls.
 	cwdOut, _ := run(ctx, "lsof", "-a", "-p", pids, "-d", "cwd", "-Fpn")
@@ -36,6 +38,8 @@ func Listeners(ctx context.Context) ([]Listener, error) {
 	return ls, nil
 }
 
+// pidList is the listeners' PIDs as a comma-separated list for lsof -p and
+// ps -p, each PID once. PID 0 (owner unknown) is left out.
 func pidList(ls []Listener) string {
 	seen := map[int]bool{}
 	var b strings.Builder

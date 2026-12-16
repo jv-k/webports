@@ -20,6 +20,10 @@ import (
 
 // runUpdate is "webports update": it checks for a newer release and
 // installs it with the tool that installed this copy.
+//
+// It returns 0 when webports is up to date or was updated, 1 when the check
+// or the update fails, and 2 for a usage error. The work itself is in
+// internal/update; this function parses the flags and prints the result.
 func runUpdate(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("webports update", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -37,6 +41,9 @@ func runUpdate(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
+	// The real path of this binary. Homebrew runs it through a symlink,
+	// such as /opt/homebrew/bin/webports, and the install method is
+	// detected from the Cellar path behind that link.
 	exe, err := os.Executable()
 	if err == nil {
 		exe, err = filepath.EvalSymlinks(exe)
@@ -52,6 +59,8 @@ func runUpdate(args []string, stdout, stderr io.Writer) int {
 	u := &update.Updater{
 		Current: versionString(),
 		Exe:     exe,
+		// Only release builds (Homebrew and the GitHub archives) stamp
+		// version; a binary without it came from go install.
 		Method:  update.Detect(exe, version != ""),
 		GOOS:    runtime.GOOS,
 		GOARCH:  runtime.GOARCH,
@@ -61,6 +70,8 @@ func runUpdate(args []string, stdout, stderr io.Writer) int {
 		Run:     update.RunCommand,
 	}
 
+	// The same colours as the help screen: bold versions, a faint plan and
+	// a green tick.
 	p := colorProfile(stdout, false)
 	dark := darkBackground(p)
 	ld := lipgloss.LightDark(dark)
@@ -71,6 +82,8 @@ func runUpdate(args []string, stdout, stderr io.Writer) int {
 		_, _ = io.WriteString(&colorprofile.Writer{Forward: stdout, Profile: p}, s+"\n")
 	}
 
+	// Ten minutes is enough for "brew upgrade" or "go install" to build
+	// from source on a slow machine.
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	latest, err := u.Latest(ctx)

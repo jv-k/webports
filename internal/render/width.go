@@ -7,6 +7,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
+// ellipsis marks where text was cut. It is one cell wide.
 const ellipsis = "…"
 
 // Width is the number of terminal cells s takes. It ignores ANSI escape

@@ -19,7 +19,8 @@ import (
 	"github.com/charmbracelet/colorprofile"
 )
 
-// Row is one server, already formatted as text.
+// Row is one server, already formatted as text. An empty field is left
+// blank, and a column that is blank in every row is not drawn.
 type Row struct {
 	Port    string
 	PID     string
@@ -41,13 +42,16 @@ type Options struct {
 	Dark    bool // the terminal has a dark background
 }
 
+// truncMode says which end of a value to cut when it is too wide.
 type truncMode int
 
 const (
-	truncRight truncMode = iota
-	truncLeft
+	truncRight truncMode = iota // keep the start: "http://localho…"
+	truncLeft                   // keep the end: "…/projects/app", where the project name is
 )
 
+// field names one of the Row fields, so columns and cards can refer to
+// them without reflection.
 type field int
 
 const (
@@ -61,6 +65,9 @@ const (
 	fDir
 )
 
+// column describes one table column: its heading, the field it shows and
+// how it may shrink. Columns that are not flexible always get the width of
+// their widest value.
 type column struct {
 	head    string
 	field   field
@@ -70,6 +77,7 @@ type column struct {
 	trunc   truncMode
 }
 
+// get returns the value of field f.
 func (r Row) get(f field) string {
 	switch f {
 	case fPort:
@@ -91,6 +99,8 @@ func (r Row) get(f field) string {
 	}
 }
 
+// The columns. Only KIND, TITLE and DIR shrink: a cut port, PID or URL
+// would be wrong, not shorter.
 var (
 	colPort    = column{head: "PORT", field: fPort}
 	colPID     = column{head: "PID", field: fPID}
@@ -116,11 +126,15 @@ var layouts = [][]column{
 // Render writes the rows to w as a table, or as cards when the width is too
 // small for any table.
 func Render(w io.Writer, rows []Row, opt Options) error {
+	// Text from other programs (page titles, paths) may hold escape codes
+	// that would break the layout or the terminal: remove them first.
 	for i := range rows {
 		rows[i] = cleanRow(rows[i])
 	}
 	th := newTheme(opt.Dark)
 	th.assignKinds(rows)
+	// No width limit (output to a pipe or a file): every column at full
+	// width.
 	if opt.Width <= 0 {
 		cols := nonEmpty(layouts[0], rows)
 		return write(w, th.table(rows, cols, natural(cols, rows))+"\n", opt)
@@ -136,7 +150,8 @@ func Render(w io.Writer, rows []Row, opt Options) error {
 			}
 		}
 	}
-	// A blank line after the last card keeps it apart from the summary.
+	// No table fits: cards. A blank line after the last card keeps it apart
+	// from the summary.
 	return write(w, th.cards(rows, opt.Width)+"\n\n", opt)
 }
 
@@ -146,6 +161,9 @@ func Summary(w io.Writer, servers, hidden int, opt Options) error {
 	th := newTheme(opt.Dark)
 	line := th.strong.Render(fmt.Sprintf("%d web %s", servers, plural(servers, "server", "servers")))
 	plain := fmt.Sprintf("%d web %s", servers, plural(servers, "server", "servers"))
+	// The note about hidden ports is left out, not cut, when it does not
+	// fit: half a hint is worse than none. plain measures the line without
+	// its styles.
 	if hidden > 0 {
 		more := fmt.Sprintf(", %d more listening %s hidden (", hidden, plural(hidden, "port", "ports"))
 		if opt.Width <= 0 || Width(plain+more+"--all)") <= opt.Width {
@@ -174,11 +192,15 @@ func Fit(s string, width int) string {
 	return TruncRight(s, width)
 }
 
+// write sends styled text to w through a colorprofile.Writer, which
+// converts the true-colour styles to the colours the output supports, or
+// removes every style for plain text.
 func write(w io.Writer, s string, opt Options) error {
 	_, err := io.WriteString(&colorprofile.Writer{Forward: w, Profile: opt.Profile}, s)
 	return err
 }
 
+// plural picks the singular or plural form of a word for a count.
 func plural(n int, one, many string) string {
 	if n == 1 {
 		return one
@@ -186,6 +208,7 @@ func plural(n int, one, many string) string {
 	return many
 }
 
+// cleanRow applies Clean to every field.
 func cleanRow(r Row) Row {
 	return Row{
 		Port: Clean(r.Port), PID: Clean(r.PID), Kind: Clean(r.Kind), Status: Clean(r.Status), URL: Clean(r.URL),
@@ -207,6 +230,8 @@ func nonEmpty(cols []column, rows []Row) []column {
 	return out
 }
 
+// natural is the width each column needs to show every value in full,
+// and at least its heading.
 func natural(cols []column, rows []Row) []int {
 	ws := make([]int, len(cols))
 	for i, c := range cols {
@@ -262,6 +287,7 @@ func fit(cols []column, rows []Row, total int, comfortable bool) ([]int, bool) {
 	return ws, true
 }
 
+// cut shortens s to w cells from the end that mode names.
 func cut(s string, w int, mode truncMode) string {
 	if mode == truncLeft {
 		return TruncLeft(s, w)
@@ -269,7 +295,8 @@ func cut(s string, w int, mode truncMode) string {
 	return TruncRight(s, w)
 }
 
-// theme holds the styles for one background.
+// theme holds the styles for one background. Each colour has a light and a
+// dark variant, picked once in newTheme.
 type theme struct {
 	border, header, port, pid, status, url, network, title, dirParent, dirBase,
 	strong, faint, key lipgloss.Style
@@ -279,6 +306,9 @@ type theme struct {
 	kindIndex map[string]int
 }
 
+// newTheme builds the styles for a dark or a light background. The dark
+// variants are bright and the light variants are deep, so both have enough
+// contrast; the palette follows the wordmark (sky, violet, pink).
 func newTheme(dark bool) theme {
 	ld := lipgloss.LightDark(dark)
 	c := func(light, dark string) color.Color { return ld(lipgloss.Color(light), lipgloss.Color(dark)) }
@@ -298,6 +328,8 @@ func newTheme(dark bool) theme {
 		strong:    s().Bold(true),
 		faint:     s().Foreground(faint),
 		key:       s().Foreground(c("#B4235F", "#F472B6")),
+		// One colour per kind of server, in the order assignKinds hands
+		// them out. Red is left out, as it means an error (STATUS).
 		kinds: []color.Color{
 			c("#BE185D", "#F472B6"), // pink
 			c("#B45309", "#FBBF24"), // amber
@@ -322,7 +354,8 @@ func (th *theme) assignKinds(rows []Row) {
 }
 
 // kindColor is the colour of a kind of server: its assigned colour, or one
-// picked from a hash of its name.
+// picked from a hash of its name. The hash, which stays the same from run to
+// run, covers a theme whose kinds were not assigned.
 func (th theme) kindColor(kind string) color.Color {
 	if i, ok := th.kindIndex[kind]; ok {
 		return th.kinds[i]
@@ -347,6 +380,8 @@ func (th theme) styleCell(f field, text string, r Row) string {
 	case fKind:
 		return lipgloss.NewStyle().Foreground(th.kindColor(r.Kind)).Render(text)
 	case fURL:
+		// OSC 8 link: a cut URL still opens the full address in terminals
+		// that support links, and prints as plain text in the others.
 		return th.url.Hyperlink(r.URL).Render(text)
 	case fNetwork:
 		return th.network.Hyperlink(r.Network).Render(text)
@@ -366,6 +401,9 @@ func (th theme) dir(p string) string {
 	return th.dirParent.Render(p[:i+1]) + th.dirBase.Render(p[i+1:])
 }
 
+// table draws the rows as a bordered table with the given columns and
+// widths. Each value is cut to its column's width before it is styled, so
+// Lip Gloss never wraps a cell onto a second line.
 func (th theme) table(rows []Row, cols []column, ws []int) string {
 	heads := make([]string, len(cols))
 	for i, c := range cols {
@@ -418,6 +456,8 @@ func (th theme) cards(rows []Row, width int) string {
 		if r.Status != "" {
 			parts = append(parts, part{r.Status, th.status})
 		}
+		// The head line takes the parts in order while they fit, cutting
+		// the last one that only partly fits and dropping the rest.
 		var head strings.Builder
 		used := 0
 		for j, p := range parts {

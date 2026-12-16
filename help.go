@@ -1,3 +1,6 @@
+// The help screen. It is drawn by hand, not by the flag package, so it can
+// carry the wordmark and the same colours as the table.
+
 package main
 
 import (
@@ -12,19 +15,28 @@ import (
 	"github.com/jv-k/webports/internal/brand"
 )
 
+// homepage is the project page the help screen links to.
 const homepage = "https://github.com/jv-k/webports"
 
+// tagline is the paragraph under the version: what webports does, in two
+// sentences.
 const tagline = "Lists the web servers running on this machine, in a table that fits the terminal. " +
 	"It asks every listening port for its home page and keeps the ports that answer with one."
 
+// helpRow is one line of the help: a name (a command, flag or variable), an
+// optional argument drawn fainter, and a description. A row with no text,
+// as in USAGE, is printed on its own without a description column.
 type helpRow struct{ name, arg, text string }
 
+// helpSection is one block of the help under a coloured heading.
 type helpSection struct {
 	title string
 	rows  []helpRow
 	faint bool // examples print in a fainter colour
 }
 
+// helpSections is the content of the help screen, in order. Keep it in step
+// with the flags in parseFlags and the README.
 var helpSections = []helpSection{
 	{title: "USAGE", rows: []helpRow{
 		{"webports", "[flags]", ""},
@@ -66,8 +78,12 @@ func writeHelp(w io.Writer, width int, p colorprofile.Profile, dark bool) {
 	bullet := s().Foreground(c("#BE185D", "#F472B6"))
 
 	if width <= 0 {
-		width = 100
+		width = 100 // no limit (a pipe): wrap at a width that still reads well
 	}
+	// The descriptions line up in one column for the whole screen. Its left
+	// edge is after the widest name that has a description, so every
+	// section matches. Descriptions wrap inside the rest of the width, but
+	// never narrower than 24 columns.
 	const indent, gap = 2, 2
 	nameCol := 0
 	for _, sec := range helpSections {
@@ -106,6 +122,8 @@ func writeHelp(w io.Writer, width int, p colorprofile.Profile, dark bool) {
 			if sec.faint {
 				textStyle = textStyle.Inherit(faint)
 			}
+			// The first line follows the name; wrapped lines are indented
+			// to the description column.
 			lines := strings.Split(textStyle.Render(r.text), "\n")
 			for i, l := range lines {
 				l = strings.TrimRight(l, " ")
@@ -118,6 +136,8 @@ func writeHelp(w io.Writer, width int, p colorprofile.Profile, dark bool) {
 		}
 	}
 	b.WriteString("\n" + trimLines(faint.Width(min(width, 90)).Render("Without root, webports sees only your own processes. Run it with sudo to see the servers of other users.")) + "\n")
+	// The colorprofile.Writer turns the true-colour styles into what the
+	// terminal supports, or removes them all for a pipe.
 	_, _ = io.WriteString(&colorprofile.Writer{Forward: w, Profile: p}, b.String())
 }
 

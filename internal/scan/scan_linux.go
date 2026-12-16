@@ -26,6 +26,9 @@ func Listeners(ctx context.Context) ([]Listener, error) {
 		return nil, nil
 	}
 
+	// /proc/net/tcp names the socket's inode but not its process. Each
+	// process's open sockets are links to "socket:[inode]" in /proc/PID/fd,
+	// so the owners are found by reading those links.
 	want := map[string]bool{}
 	for _, s := range socks {
 		want[s.inode] = true
@@ -44,6 +47,7 @@ func Listeners(ctx context.Context) ([]Listener, error) {
 		}
 		dir := filepath.Join("/proc", strconv.Itoa(ls[i].PID))
 		ls[i].Cwd, _ = os.Readlink(filepath.Join(dir, "cwd"))
+		// cmdline separates the arguments with NUL bytes.
 		if b, err := os.ReadFile(filepath.Join(dir, "cmdline")); err == nil {
 			ls[i].Args = strings.TrimSpace(strings.ReplaceAll(string(b), "\x00", " "))
 		}
@@ -85,6 +89,8 @@ func socketOwners(ctx context.Context, want map[string]bool) map[string]int {
 	return owner
 }
 
+// comm is the short process name from /proc/PID/comm, or "" for PID 0 or a
+// process that has exited.
 func comm(pid int) string {
 	if pid == 0 {
 		return ""

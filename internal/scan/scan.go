@@ -1,5 +1,10 @@
 // Package scan finds the TCP sockets on this machine that are listening for
 // connections, and the process behind each one.
+//
+// Each platform has its own Listeners: scan_lsof.go runs lsof and ps on
+// macOS and the BSDs, scan_linux.go reads /proc without running anything,
+// and scan_windows.go returns an error. parse.go holds the parsers, which
+// build on every platform so their tests run everywhere.
 package scan
 
 import (
@@ -62,6 +67,7 @@ func (l Listener) DialHosts() []string {
 	return out
 }
 
+// isWildcard reports whether a listen address means "every interface".
 func isWildcard(a string) bool {
 	return a == "*" || a == "0.0.0.0" || a == "::"
 }
@@ -101,6 +107,7 @@ func group(socks []socket) []Listener {
 	return out
 }
 
+// contains reports whether list holds s.
 func contains(list []string, s string) bool {
 	for _, v := range list {
 		if v == s {

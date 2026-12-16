@@ -1,5 +1,8 @@
 // Package probe checks whether a TCP port speaks HTTP, by sending it one
 // GET request over plain HTTP and, if that fails, over TLS.
+//
+// A probe only reads: it sends GET / with no cookies, follows no redirect,
+// uses no proxy and reads at most maxBody bytes of the answer.
 package probe
 
 import (
@@ -31,7 +34,9 @@ type Result struct {
 	tlsHint bool // a plain HTTP 400 answer that asks for TLS instead
 }
 
-// maxBody is how much of the body is read to find the title.
+// maxBody is how much of the body is read to find the title. A <title> is
+// near the top of a page; the cap stops a large download from slowing the
+// run.
 const maxBody = 256 << 10
 
 // Probe sends a GET / to port on each host in turn and returns the first
@@ -64,6 +69,10 @@ func Probe(ctx context.Context, hosts []string, port int, timeout time.Duration,
 	return Result{}
 }
 
+// try sends one GET / to host:port over scheme. An error means no HTTP
+// answer came: the port refused the connection, timed out or answered in
+// another protocol. Each call uses its own transport, so no connection is
+// kept or shared between probes.
 func try(ctx context.Context, scheme, host string, port int, timeout time.Duration, ua string) (Result, error) {
 	dialer := &net.Dialer{Timeout: timeout}
 	tr := &http.Transport{
@@ -77,7 +86,9 @@ func try(ctx context.Context, scheme, host string, port int, timeout time.Durati
 	defer tr.CloseIdleConnections()
 	client := &http.Client{
 		Transport: tr,
-		Timeout:   2 * timeout,
+		// Room for the connection and the headers (one timeout each) plus
+		// the body.
+		Timeout: 2 * timeout,
 		// Report the first answer: a redirect still proves the port is a
 		// web server, and following it could leave this machine.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -106,6 +117,8 @@ func try(ctx context.Context, scheme, host string, port int, timeout time.Durati
 		Server:    resp.Header.Get("Server"),
 		PoweredBy: resp.Header.Get("X-Powered-By"),
 	}
+	// Some dev servers send HTML without a Content-Type, so the body is
+	// checked too.
 	if strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "html") || looksHTML(body) {
 		res.HTML = true
 		res.Title = Title(body)
@@ -130,16 +143,21 @@ func plainToTLS(r Result) bool {
 	return r.tlsHint
 }
 
+// mentionsTLS reports whether an error page talks about HTTPS, TLS or SSL,
+// as the 400 page of a TLS-only server does when it gets plain HTTP.
 func mentionsTLS(body []byte) bool {
 	b := strings.ToLower(string(body))
 	return strings.Contains(b, "https") || strings.Contains(b, "tls") || strings.Contains(b, "ssl")
 }
 
+// looksHTML reports whether the start of a body is an HTML document.
 func looksHTML(b []byte) bool {
 	head := strings.ToLower(string(b[:min(len(b), 512)]))
 	return strings.Contains(head, "<html") || strings.Contains(head, "<!doctype html")
 }
 
+// titleRE finds the first <title> element. A regular expression is enough
+// here: the page is only read for display, and a wrong title does no harm.
 var titleRE = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
 
 // Title returns the text of the first <title> element in an HTML page, with
@@ -152,6 +170,9 @@ func Title(body []byte) string {
 	return strings.Join(strings.Fields(html.UnescapeString(string(m[1]))), " ")
 }
 
+// refused reports whether the connection itself failed (nothing listens on
+// that address), as opposed to a server that accepted it and then did not
+// answer in HTTP.
 func refused(err error) bool {
 	var op *net.OpError
 	if errors.As(err, &op) && op.Op == "dial" {
@@ -160,6 +181,7 @@ func refused(err error) bool {
 	return false
 }
 
+// isTimeout reports whether err is a timeout.
 func isTimeout(err error) bool {
 	var ne net.Error
 	return errors.As(err, &ne) && ne.Timeout()

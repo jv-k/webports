@@ -1,5 +1,9 @@
 // Package kind names the web server behind a port, such as "Next.js",
 // "Vite" or "nginx", from its command line and its HTTP response headers.
+//
+// The command line is the best clue, as a dev server is usually started by
+// name ("vite", "next dev"). The headers come next, then the runtime
+// ("Node.js"), then the bare process name. See Detect for the exact order.
 package kind
 
 import (
@@ -16,6 +20,7 @@ type Input struct {
 	PoweredBy string // X-Powered-By response header
 }
 
+// rule names a server when its pattern matches.
 type rule struct {
 	name string
 	re   *regexp.Regexp
@@ -25,6 +30,7 @@ type rule struct {
 // character that cannot be part of a tool name.
 const b = `(?:^|$|[\s/@"'=:(),])`
 
+// r builds a rule with a case-insensitive pattern.
 func r(name, pattern string) rule {
 	return rule{name, regexp.MustCompile(`(?i)` + pattern)}
 }
@@ -138,6 +144,14 @@ func Framework(args string) bool {
 }
 
 // Detect names the server, or returns "" when nothing is known about it.
+// It tries, in order:
+//
+//  1. a framework rule on the command line;
+//  2. for a container proxy (Docker, OrbStack, Podman), the server inside,
+//     as "Docker (nginx)", from the Server or X-Powered-By header;
+//  3. the X-Powered-By header, then the Server header;
+//  4. the runtime, from the program's file name, then its process name;
+//  5. the process name or program file name as they are.
 func Detect(in Input) string {
 	args := in.Args
 	if args == "" {
@@ -186,6 +200,7 @@ func Detect(in Input) string {
 	return ""
 }
 
+// match returns the name of the first rule that matches s, or "".
 func match(rules []rule, s string) string {
 	if s == "" {
 		return ""
@@ -213,6 +228,9 @@ func serverName(h string) string {
 	return product
 }
 
+// firstField is the first word of s, such as the program of a command
+// line. Paths with spaces are rare enough on the command lines of servers
+// to ignore.
 func firstField(s string) string {
 	f := strings.Fields(s)
 	if len(f) == 0 {

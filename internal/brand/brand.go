@@ -50,6 +50,8 @@ func Blend(stops []string, t float64) string {
 	return fmt.Sprintf("#%02x%02x%02x", mix(a.R, b.R), mix(a.G, b.G), mix(a.B, b.B))
 }
 
+// rgb parses a "#rrggbb" colour. The stops are constants, so a parse error
+// cannot happen and is ignored.
 func rgb(hex string) color.RGBA {
 	var c color.RGBA
 	_, _ = fmt.Sscanf(strings.TrimPrefix(hex, "#"), "%02x%02x%02x", &c.R, &c.G, &c.B)
@@ -72,6 +74,8 @@ func Render(dark bool) string {
 				b.WriteRune(cell)
 				continue
 			}
+			// The cell's place along the diagonal, from 0 at the top left
+			// to 1 at the bottom right, picks its colour.
 			c := Blend(stops, float64(x+Shift*y)/span())
 			b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color(c)).Render(string(cell)))
 		}
