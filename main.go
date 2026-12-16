@@ -1,7 +1,7 @@
-// Command webports lists the web servers running on this machine: every
-// listening TCP port that answers HTTP or HTTPS with a page, with its
-// process, the kind of server, its addresses, the page title and the
-// project folder it runs from. The table fits the terminal, down to very
+// Command webports lists the HTTP and HTTPS servers listening on this
+// machine: every listening TCP port whose GET / response has a status below
+// 400 or an HTML body, with its process, the kind of server, its addresses,
+// the page title and the project folder it runs from. The table fits the terminal, down to very
 // narrow widths.
 //
 // A run has four steps, each in its own package:

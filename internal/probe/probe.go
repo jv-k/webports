@@ -1,5 +1,5 @@
-// Package probe checks whether a TCP port speaks HTTP, by sending it one
-// GET request over plain HTTP and, if that fails, over TLS.
+// Package probe checks whether a TCP port serves HTTP, by sending one GET /
+// request over plain HTTP and, if that fails, over TLS.
 //
 // A probe only reads: it sends GET / with no cookies, follows no redirect,
 // uses no proxy and reads at most maxBody bytes of the answer.

@@ -21,8 +21,8 @@ const homepage = "https://github.com/jv-k/webports"
 
 // tagline is the paragraph under the version: what webports does, in two
 // sentences.
-const tagline = "Lists the web servers running on this machine, in a table that fits the terminal. " +
-	"It asks every listening port for its home page and keeps the ports that answer with one."
+const tagline = "Lists the HTTP and HTTPS servers listening on this machine, in a table sized to the terminal width. " +
+	"It sends GET / to each listening TCP port and lists the ports that return a status below 400 or an HTML document."
 
 // helpRow is one line of the help: a name (a command, flag or variable), an
 // optional argument drawn fainter, and a description. A row with no text,
@@ -47,16 +47,16 @@ var helpSections = []helpSection{
 		{"update", "", "Update webports with the tool that installed it."},
 	}},
 	{title: "FLAGS", rows: []helpRow{
-		{"-a, --all", "", "Also list ports that answer only with an error, ports that do not speak HTTP, and the system's own servers."},
+		{"-a, --all", "", "Also list ports that return only an error status, non-HTTP ports, and operating system servers."},
 		{"    --json", "", "Print JSON instead of a table."},
 		{"-w, --width", "N", "Lay out for N columns; 0 means no limit. The default is the terminal width."},
-		{"-t, --timeout", "D", "Wait D for each port to answer. The default is 800ms."},
+		{"-t, --timeout", "D", "Timeout for each port's request. The default is 800ms."},
 		{"    --no-color", "", "Print without colour. NO_COLOR does the same."},
 		{"-v, --version", "", "Print the version and exit."},
 		{"-h, --help", "", "Show this help."},
 	}},
 	{title: "ENVIRONMENT", rows: []helpRow{
-		{"WEBPORTS_THEME", "", "light or dark: the colours to use, instead of asking the terminal."},
+		{"WEBPORTS_THEME", "", "light or dark: the colour scheme to use, instead of querying the terminal's background colour."},
 	}},
 	{title: "EXAMPLES", faint: true, rows: []helpRow{
 		{"webports", "", "List the web servers."},
@@ -145,10 +145,11 @@ func writeHelp(w io.Writer, width int, p colorprofile.Profile, dark bool) {
 // privilegeNote says how to see other users' servers on this platform.
 func privilegeNote() string {
 	if runtime.GOOS == "windows" {
-		return "Without Administrator rights, webports reads the details of your own processes only. " +
-			"Run it from an Administrator terminal to see every server's command and folder."
+		return "Without Administrator rights, the command line and working folder of other users' processes cannot be read. " +
+			"Run webports from an elevated terminal to include them."
 	}
-	return "Without root, webports sees only your own processes. Run it with sudo to see the servers of other users."
+	return "Without root, process details are available for your own processes only. " +
+		"Run webports with sudo to include other users' servers."
 }
 
 // usageError prints a short error and where to find the help.

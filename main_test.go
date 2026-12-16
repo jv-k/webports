@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -43,19 +44,21 @@ func TestFlags(t *testing.T) {
 }
 
 func TestToRow(t *testing.T) {
+	// Paths use this OS's separator, as the scan returns them.
+	home := filepath.Join(string(filepath.Separator)+"home", "me")
 	s := server{
-		Listener: scan.Listener{PID: 42, Port: 3000, Addrs: []string{"*"}, Cwd: "/home/me/app"},
+		Listener: scan.Listener{PID: 42, Port: 3000, Addrs: []string{"*"}, Cwd: filepath.Join(home, "app")},
 		Result:   probe.Result{HTTP: true, Scheme: "http", Host: "127.0.0.1", Title: "App"},
 		Kind:     "Next.js",
 	}
-	r := toRow(s, "/home/me", "192.168.1.9")
-	if r.URL != "http://localhost:3000" || r.Network != "http://192.168.1.9:3000" || r.Dir != "~/app" || r.PID != "42" {
+	r := toRow(s, home, "192.168.1.9")
+	if r.URL != "http://localhost:3000" || r.Network != "http://192.168.1.9:3000" || r.Dir != filepath.Join("~", "app") || r.PID != "42" {
 		t.Errorf("row = %+v", r)
 	}
 
 	s.Addrs = []string{"::1"}
 	s.Host = "::1"
-	if r := toRow(s, "/home/me", "192.168.1.9"); r.Network != "" || r.URL != "http://localhost:3000" {
+	if r := toRow(s, home, "192.168.1.9"); r.Network != "" || r.URL != "http://localhost:3000" {
 		t.Errorf("loopback-only row = %+v", r)
 	}
 

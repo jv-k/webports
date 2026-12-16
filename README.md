@@ -16,14 +16,15 @@
   <img src="https://raw.githubusercontent.com/jv-k/webports/main/img/table.png" alt="webports lists four servers in a table with rounded borders: Node on port 3000, Vite on 5173, Python's http.server on 8000 and PHP on 8080, each with its PID, URL, page title and project folder.">
 </div>
 
-`webports` finds every listening TCP port, asks each one for its home page,
-and lists the ports that answer with one. It does not guess from process
-names or a list of known ports, so it finds any web server: Next.js, Vite,
-Rails, Django, `python -m http.server`, PHP, a Docker container, nginx or a Go
-binary.
+`webports` enumerates the listening TCP sockets, sends `GET /` to each port
+over HTTP, then over HTTPS if HTTP fails, and lists each port that returns a
+status below 400 or an HTML document. Detection uses the HTTP response, not
+process names or a list of well-known ports, so it finds any web server:
+Next.js, Vite, Rails, Django, `python -m http.server`, PHP, a Docker
+container, nginx or a Go binary.
 
-A port that answers only with an error and no page, such as a tool's internal
-API, is not a web server you would open, so it is hidden. `--all` shows it.
+Ports that return an error status (400 or higher) with no HTML body, such as
+internal API endpoints, are hidden. `--all` lists them.
 
 ## The table fits the terminal
 
@@ -71,11 +72,11 @@ Or download a binary for macOS, Linux or Windows from the
 
 ```
 webports              list the web servers
-webports --all        also list ports that answer only with an error, ports
-                      that do not speak HTTP, and the system's own servers
+webports --all        also list ports that return only an error status,
+                      non-HTTP ports, and operating system servers
 webports --json       print JSON, for scripts
 webports -w 80        lay out for 80 columns
-webports -t 2s        wait up to 2 seconds for each port (default 800ms)
+webports -t 2s        set the per-port timeout to 2 seconds (default 800ms)
 webports update       update to the latest release
 ```
 
@@ -86,7 +87,7 @@ Each row shows:
 | PORT    | The TCP port.                                                        |
 | PID     | The process ID. Stop the server with `kill <PID>`.                   |
 | KIND    | The kind of server, from its command line and its response headers. |
-| STATUS  | The HTTP status, with `--all`, for a port that answers with an error. |
+| STATUS  | The HTTP status code, with `--all`, for a port that returns an error status. |
 | URL     | The local address to open. Terminals that support links make it clickable. |
 | NETWORK | The address for other devices on your network, if the server listens on every interface. |
 | TITLE   | The `<title>` of the page at `/`.                                    |
@@ -113,21 +114,22 @@ and replaces itself. A failed check leaves the old binary as it was.
 1. **Find listeners.** On macOS and BSD, `webports` runs `lsof` to list the
    listening TCP sockets, then `ps` and `lsof` once each for the command
    lines and working folders. On Linux, it reads `/proc/net/tcp`,
-   `/proc/net/tcp6` and `/proc/<pid>`. On Windows, it asks the IP Helper
-   API for the listening sockets and their owners, as `netstat -ano` does,
-   and reads each process's command line and working folder from its
-   memory, as Task Manager does.
+   `/proc/net/tcp6` and `/proc/<pid>`. On Windows, it calls
+   `GetExtendedTcpTable` from the IP Helper API for the listening sockets
+   and their owning PIDs (the data behind `netstat -ano`), and reads each
+   process's command line and working folder from its PEB (process
+   environment block).
 2. **Probe.** It sends one `GET /` to each port, all in parallel, first over
-   HTTP and then over HTTPS if the port did not answer in HTTP. It accepts
+   HTTP and then over HTTPS if the HTTP request fails. It accepts
    self-signed certificates, does not follow redirects, and never uses a
    proxy.
 3. **Name the server.** It matches the command line against known tools,
    then reads the `X-Powered-By` and `Server` headers.
-4. **Keep the web servers.** A port is listed when it answers with a status
-   below 400 or with an HTML page. A known dev server that is too busy to
-   answer, for example while it builds its first page, is listed too. Ports
-   that answer only with an error, ports that do not speak HTTP (such as
-   databases), and the operating system's own servers (such as AirPlay on
+4. **Filter.** A port is listed when its response has a status below 400
+   or an HTML body. A port whose command line matches a known dev server
+   but whose request times out, for example during the first page build,
+   is listed too. Ports that return only an error status, non-HTTP ports
+   (such as databases) and operating system servers (such as AirPlay on
    macOS and CUPS on Linux) are hidden unless you pass `--all`.
 
 ### Things to know
@@ -135,9 +137,10 @@ and replaces itself. A failed check leaves the old binary as it was.
 - **The probe is a real request.** Each port gets one `GET /`. On a dev
   server, this can start a page build, as opening the page in a browser
   would.
-- **Without root, you see your own processes only.** Run `sudo webports` to
-  see servers that other users run. On Windows, other users' servers are
-  listed, but their command and folder need an Administrator terminal.
+- **Without root, process details are limited to your own processes.** Run
+  `sudo webports` to include servers that other users run. On Windows,
+  other users' servers are listed, but their command line and working
+  folder require an elevated terminal.
 - **On Windows, servers in WSL 2 show as `WSL`.** WSL forwards their ports
   to Windows through `wslrelay`, so `webports` sees that program, not the
   server inside. The `Server` header names it when the server sends one, as
