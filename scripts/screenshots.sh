@@ -51,8 +51,8 @@ mkdir -p img .scratch/bin
 go build -ldflags "-X main.version=${version}" -o .scratch/bin/webports .
 export PATH="$REPO_ROOT/.scratch/bin:$PATH"
 
-# Colour on, though the output goes to a pipe, and dark colours on the dark
-# window, without asking the terminal.
+# Colour on, though the output goes to a pipe, and the dark palette for the
+# dark window, without querying the terminal's background colour.
 export CLICOLOR_FORCE=1 WEBPORTS_THEME=dark COLORTERM=truecolor
 
 # Nerd Fonts v3.5.1, JetBrainsMono.tar.xz, and the SHA-256 that GitHub

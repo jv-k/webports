@@ -48,14 +48,14 @@ JS
   (cd "$root/shop" && exec php -S 127.0.0.1:8080) >/dev/null 2>&1 &
   echo $! >> "$pidfile"
 
-  # Wait until every server answers, so the screenshot shows all four.
-  local port tries
+  # Wait until every server returns a response, so the screenshot shows all four.
+  local port attempts
   for port in 5173 3000 8000 8080; do
-    tries=0
+    attempts=0
     until curl -fs -o /dev/null "http://127.0.0.1:$port/"; do
-      tries=$((tries + 1))
-      if [ "$tries" -gt 120 ]; then
-        echo "demo-servers: nothing answers on port $port" >&2
+      attempts=$((attempts + 1))
+      if [ "$attempts" -gt 120 ]; then
+        echo "demo-servers: no response on port $port" >&2
         exit 1
       fi
       sleep 0.5

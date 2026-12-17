@@ -1,9 +1,9 @@
 // Package kind names the web server behind a port, such as "Next.js",
 // "Vite" or "nginx", from its command line and its HTTP response headers.
 //
-// The command line is the best clue, as a dev server is usually started by
-// name ("vite", "next dev"). The headers come next, then the runtime
-// ("Node.js"), then the bare process name. See Detect for the exact order.
+// The command line is checked first, as a dev server is usually started by
+// name ("vite", "next dev"). The response headers are next, then the runtime
+// ("Node.js"), then the process name. See Detect for the exact order.
 package kind
 
 import (
@@ -152,8 +152,8 @@ func Forwarder(args string) bool {
 
 // Framework reports whether the command line names a web framework or web
 // server, as opposed to a runtime, a container proxy or nothing known. A
-// port whose process is a framework is a web server even when it is too
-// busy to answer a probe, such as a dev server building its first page.
+// port whose process is a framework is a web server even when its probe
+// times out, such as a dev server building its first page.
 func Framework(args string) bool {
 	args = normalize(args)
 	for _, rl := range frameworks {
@@ -165,7 +165,7 @@ func Framework(args string) bool {
 }
 
 // Detect names the server, or returns "" when nothing is known about it.
-// It tries, in order:
+// It checks, in order:
 //
 //  1. a framework rule on the command line;
 //  2. for a container proxy (Docker, OrbStack, Podman), the server inside,

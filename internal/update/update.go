@@ -84,8 +84,8 @@ func Detect(exe string, stamped bool) Method {
 	return Binary
 }
 
-// Latest returns the newest release's version, without the "v", by asking
-// GitHub where /releases/latest redirects. This needs no API token and does
+// Latest returns the newest release's version, without the "v", from the
+// Location header of GitHub's /releases/latest redirect. This needs no API token and does
 // not count against the API rate limit.
 func (u *Updater) Latest(ctx context.Context) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, u.BaseURL+"/releases/latest", nil)
@@ -276,8 +276,8 @@ func swap(src, exe string) error {
 // maxDownload caps a download, so a wrong URL cannot fill the disk.
 const maxDownload = 64 << 20
 
-// get downloads url into memory, up to maxDownload bytes. Anything but a
-// 200 answer is an error.
+// get downloads url into memory, up to maxDownload bytes. Any status other
+// than 200 is an error.
 func (u *Updater) get(ctx context.Context, url string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {

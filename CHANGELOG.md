@@ -20,21 +20,20 @@
 
 ## 0.2.0
 
-- **Only real web servers by default.** A port that answers only with an
-  error and no page, such as a tool's internal API that returns 404, is
-  hidden. `--all` shows it, with a STATUS column.
+- **Error-only ports hidden by default.** A port whose response has an error
+  status (400 or higher) and no HTML body, such as an internal API endpoint
+  that returns 404, is hidden. `--all` lists it, with a STATUS column.
 - **Styled with Lip Gloss.** Rounded borders, a colour for each kind of
   server, clickable URLs in terminals that support links, and the project
-  folder in bold. Colours follow a light or a dark terminal.
-- **Cards for narrow terminals.** Below the narrowest table, each server is a
-  short card with a coloured bar.
+  folder in bold. Separate palettes for light and dark backgrounds.
+- **Card layout for narrow widths.** If no table layout fits, each server is
+  printed as a card with a coloured bar.
 - **`webports update`.** Updates webports with the tool that installed it:
   Homebrew, `go install`, or a checked download for a release binary.
-  `--dry-run` shows the plan.
+  `--dry-run` prints the planned action.
 - **A help screen** with the webports wordmark.
 
 ## 0.1.0
 
-- First release: lists the listening TCP ports that answer HTTP or HTTPS,
-  with PID, kind, URLs, page title and folder, in a table that fits the
-  terminal.
+- First release: lists the listening TCP ports that respond to HTTP or
+  HTTPS, with PID, kind, URLs, page title and folder.

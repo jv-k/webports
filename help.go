@@ -179,7 +179,8 @@ func (pl pill) render(text string) string {
 	return pl.cap.Render("\uE0B6") + pl.body.Render(text) + pl.cap.Render("\uE0B4")
 }
 
-// privilegeNote says how to see other users' servers on this platform.
+// privilegeNote describes how to include other users' servers on this
+// platform.
 func privilegeNote() string {
 	if runtime.GOOS == "windows" {
 		return "Without Administrator rights, the command line and working folder of other users' processes cannot be read. " +

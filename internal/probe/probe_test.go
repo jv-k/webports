@@ -76,7 +76,7 @@ func TestProbeFallsBackToNextHost(t *testing.T) {
 }
 
 func TestProbeNotHTTP(t *testing.T) {
-	// A server that speaks first and never in HTTP, like SMTP or Redis errors.
+	// A server that sends first, and not HTTP, like an SMTP banner or a Redis error.
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -99,7 +99,7 @@ func TestProbeNotHTTP(t *testing.T) {
 }
 
 func TestProbeSilentServerTimesOut(t *testing.T) {
-	// A server that waits for its own protocol and never answers.
+	// A server that expects its own protocol and never sends anything.
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -161,7 +161,7 @@ func TestSite(t *testing.T) {
 		{Result{HTTP: true, Status: 404}, false},
 		{Result{HTTP: true, Status: 403}, false},
 		{Result{HTTP: true, Status: 404, HTML: true}, true},
-		{Result{HTTP: true, Status: 0}, true}, // a busy dev server, listed without an answer
+		{Result{HTTP: true, Status: 0}, true}, // a busy dev server whose probe timed out
 		{Result{Status: 200}, false},
 	}
 	for _, c := range cases {
@@ -176,6 +176,6 @@ func TestProbeErrorOnlyEndpoint(t *testing.T) {
 	defer srv.Close()
 	res := Probe(context.Background(), []string{"127.0.0.1"}, portOf(t, srv.Listener.Addr().String()), time.Second, ua)
 	if !res.HTTP || res.Status != 404 || res.HTML || res.Site() {
-		t.Fatalf("got %+v, want an HTTP answer that is not a site", res)
+		t.Fatalf("got %+v, want an HTTP response that is not a site", res)
 	}
 }

@@ -1,10 +1,10 @@
-// Package render prints the server list as a table that fits the terminal,
-// styled with Lip Gloss.
+// Package render prints the server list as a table styled with Lip Gloss,
+// laid out for a given width.
 //
-// A wide terminal gets every column. As the terminal narrows, the flexible
-// columns (TITLE, DIR, KIND) shrink with an ellipsis, then the least useful
-// columns are dropped one at a time. When even the smallest table does not
-// fit, each server is printed as a short card instead.
+// At full width, every column is shown. As the width decreases, the
+// flexible columns (TITLE, DIR, KIND) are truncated with an ellipsis, then
+// the least useful columns are removed one at a time. If no table layout
+// fits, each server is printed as a card instead.
 package render
 
 import (
@@ -25,7 +25,7 @@ type Row struct {
 	Port    string
 	PID     string
 	Kind    string
-	Status  string // the HTTP status, set only for an error answer
+	Status  string // the HTTP status, set only for an error status
 	URL     string
 	Network string // the address other machines on the network use, if any
 	Title   string
@@ -268,7 +268,7 @@ func fit(cols []column, rows []Row, total int, comfortable bool) ([]int, bool) {
 		return nil, false
 	}
 	// Share the spare cells among the flexible columns one at a time,
-	// always to the narrowest column that still wants more, so they grow
+	// always to the narrowest column below its natural width, so they grow
 	// evenly until each reaches its natural width.
 	spare := total - used
 	for spare > 0 {

@@ -11,8 +11,8 @@ import (
 	"strings"
 )
 
-// Listeners returns every listening TCP socket that lsof can see, grouped by
-// process and port. Without root, lsof sees only the current user's
+// Listeners returns every listening TCP socket that lsof reports, grouped by
+// process and port. Without root, lsof reports only the current user's
 // processes.
 func Listeners(ctx context.Context) ([]Listener, error) {
 	out, err := run(ctx, "lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpctn")

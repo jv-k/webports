@@ -1,15 +1,14 @@
 // Command webports lists the HTTP and HTTPS servers listening on this
 // machine: every listening TCP port whose GET / response has a status below
 // 400 or an HTML body, with its process, the kind of server, its addresses,
-// the page title and the project folder it runs from. The table fits the terminal, down to very
-// narrow widths.
+// the page title and the project folder it runs from.
 //
 // A run has four steps, each in its own package:
 //
 //  1. internal/scan lists the listening TCP sockets and their processes.
-//  2. internal/probe sends each port one GET / and records the answer.
+//  2. internal/probe sends each port one GET / and records the response.
 //  3. internal/kind names the server, such as "Vite" or "nginx".
-//  4. internal/render draws the table, or cards on a narrow terminal.
+//  4. internal/render draws the table, or cards at narrow widths.
 //
 // This file wires the steps together and handles the flags. help.go draws
 // the help screen and update.go runs "webports update".
@@ -55,7 +54,7 @@ type config struct {
 	all     bool          // --all: list every listener, not only web servers
 	json    bool          // --json: print JSON instead of a table
 	width   int           // --width: -1 means "use the terminal width"
-	timeout time.Duration // --timeout: how long each probe waits for an answer
+	timeout time.Duration // --timeout: the timeout of each probe request
 	noColor bool          // --no-color
 	version bool          // --version
 }
@@ -142,8 +141,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	servers := probeAll(ctx, listeners, cfg.timeout)
 
-	// Keep the web servers: ports that answered with a page, and not the
-	// operating system's own. A container or WSL forwarder counts as the
+	// Keep the web servers: ports whose response is a site (probe.Site),
+	// except operating system servers. A container or WSL forwarder counts as the
 	// user's even from a system folder. --all keeps everything. The hidden
 	// ones are only counted, for the summary line.
 	shown := servers[:0:0] // a new slice, so appending never overwrites servers
@@ -218,7 +217,7 @@ func darkBackground(p colorprofile.Profile) bool {
 		return true
 	}
 	if p <= colorprofile.ASCII {
-		return true // no colour, so the answer does not matter
+		return true // no colour, so the value is not used
 	}
 	return lipgloss.HasDarkBackground(os.Stdin, os.Stdout)
 }
@@ -279,8 +278,8 @@ func toRow(s server, home, lan string) render.Row {
 	if s.PID != 0 {
 		r.PID = strconv.Itoa(s.PID)
 	}
-	// The URL uses the host that answered the probe. "localhost" reads
-	// better than a loopback address and works in a browser for both.
+	// The URL uses the host that responded to the probe. Loopback
+	// addresses are written as "localhost", which resolves to both.
 	host := s.Host
 	if host == "" {
 		host = s.DialHosts()[0]
@@ -289,8 +288,8 @@ func toRow(s server, home, lan string) render.Row {
 		host = "localhost"
 	}
 	hostPort := net.JoinHostPort(host, r.Port)
-	// STATUS only shows errors, so the column stays empty, and is dropped,
-	// in the default view, where every row answered with a page.
+	// STATUS holds error statuses only. In the default view every row is a
+	// site, so the column is empty and is dropped.
 	if s.HTTP && s.Status >= 400 {
 		r.Status = strconv.Itoa(s.Status)
 	}
@@ -387,7 +386,7 @@ func isSystem(args string) bool {
 	return strings.HasPrefix(prog, strings.ToLower(root)+`\`)
 }
 
-// countHTTP counts the servers that answered HTTP. With --all, the list
+// countHTTP counts the servers that responded over HTTP. With --all, the list
 // can hold other listeners too.
 func countHTTP(ss []server) int {
 	n := 0

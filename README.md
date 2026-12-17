@@ -12,7 +12,7 @@
     <a href="https://pkg.go.dev/github.com/jv-k/webports"><img src="https://pkg.go.dev/badge/github.com/jv-k/webports.svg" alt="Go reference"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-blue.svg" alt="MIT licence"></a>
   </p>
-  <p><strong>Lists the web servers running on your machine, in a table that fits the terminal.</strong></p>
+  <p><strong>Lists the HTTP and HTTPS servers listening on this machine.</strong></p>
   <img src="https://raw.githubusercontent.com/jv-k/webports/main/img/table.png" alt="webports lists four servers in a table with rounded borders: Node on port 3000, Vite on 5173, Python's http.server on 8000 and PHP on 8080, each with its PID, URL, page title and project folder.">
 </div>
 
@@ -26,25 +26,26 @@ container, nginx or a Go binary.
 Ports that return an error status (400 or higher) with no HTML body, such as
 internal API endpoints, are hidden. `--all` lists them.
 
-## The table fits the terminal
+## Layout
 
-`webports` reads the terminal width and picks the layout that fits:
+The layout depends on the output width: the terminal width, then
+`$COLUMNS`, or the value of `--width N`.
 
-1. A wide terminal gets every column.
-2. As the terminal narrows, TITLE, DIR and KIND get shorter, with an
-   ellipsis. A path loses its start, so the project name at the end stays
-   visible.
-3. Next, columns drop out in this order: TITLE, NETWORK, STATUS, PORT (the
-   URL already shows the port), then KIND.
-4. When even the smallest table does not fit, each server prints as a short
-   card with a bar in the colour of its kind:
+1. At full width, all columns are shown.
+2. As the width decreases, TITLE, DIR and KIND are truncated with an
+   ellipsis. Paths are truncated from the left, so the last path element,
+   the project folder, remains visible.
+3. Below that, columns are removed in this order: TITLE, NETWORK, STATUS,
+   PORT (the URL contains the port), then KIND.
+4. If no table layout fits, each server is printed as a card with a bar in
+   the colour of its kind:
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/jv-k/webports/main/img/narrow.png" alt="The same four servers at 44 columns, each as a card: the port, kind and PID on the first line, then the URL, the page title and the folder beside a coloured bar." width="420">
 </p>
 
-When the output goes to a pipe or a file, it is plain text with no width
-limit, and nothing is cut. Use `--width N` to lay out for a given width.
+When stdout is not a terminal, the output is plain text with no width limit
+and no truncation. `--width N` sets an explicit width.
 
 ## Install
 
@@ -88,13 +89,13 @@ Each row shows:
 | PID     | The process ID. Stop the server with `kill <PID>`.                   |
 | KIND    | The kind of server, from its command line and its response headers. |
 | STATUS  | The HTTP status code, with `--all`, for a port that returns an error status. |
-| URL     | The local address to open. Terminals that support links make it clickable. |
+| URL     | The local address, as an OSC 8 hyperlink in terminals that support it. |
 | NETWORK | The address for other devices on your network, if the server listens on every interface. |
 | TITLE   | The `<title>` of the page at `/`.                                    |
 | DIR     | The folder the server runs from, with the project in bold.           |
 
-Colour is on when the output is a terminal, and it follows a light or a dark
-background. `--no-color` or `NO_COLOR` turns colour off, and
+Colour is on when stdout is a terminal, with separate palettes for light and
+dark backgrounds. `--no-color` or `NO_COLOR` turns colour off, and
 `WEBPORTS_THEME=light` or `dark` sets the colour scheme instead of querying
 the terminal's background colour.
 
@@ -109,10 +110,11 @@ webports update            # install the latest release
 webports update --dry-run  # show what it would do
 ```
 
-`webports update` uses the tool that installed it: `brew upgrade` for
-Homebrew, `go install` for a Go install. A binary from the releases page
-downloads the new archive, checks it against the release's `checksums.txt`,
-and replaces itself. A failed check leaves the old binary as it was.
+`webports update` uses the installation method: `brew upgrade` for
+Homebrew, `go install` for a Go install. For a binary from the releases
+page, it downloads the new archive, verifies it against the release's
+`checksums.txt`, and replaces the binary. If verification fails, the
+installed binary is not changed.
 
 ## How it works
 
@@ -137,19 +139,18 @@ and replaces itself. A failed check leaves the old binary as it was.
    (such as databases) and operating system servers (such as AirPlay on
    macOS and CUPS on Linux) are hidden unless you pass `--all`.
 
-### Things to know
+### Notes
 
-- **The probe is a real request.** Each port gets one `GET /`. On a dev
-  server, this can start a page build, as opening the page in a browser
-  would.
+- **The probe is a real request.** Each port receives one `GET /`. On a dev
+  server, this can trigger a page build.
 - **Without root, process details are limited to your own processes.** Run
   `sudo webports` to include servers that other users run. On Windows,
   other users' servers are listed, but their command line and working
   folder require an elevated terminal.
 - **On Windows, servers in WSL 2 show as `WSL`.** WSL forwards their ports
   to Windows through `wslrelay`, so `webports` reports that program, not the
-  server inside. The `Server` header names it when the server sends one, as
-  in `WSL (nginx)`.
+  server inside. If the server sets a `Server` header, its product name is
+  appended, as in `WSL (nginx)`.
 
 ## Develop
 

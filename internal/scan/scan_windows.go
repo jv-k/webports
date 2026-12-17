@@ -16,8 +16,8 @@ import (
 )
 
 // Listeners returns every listening TCP socket on this machine, grouped by
-// process and port. It asks the IP Helper API for the tables that `netstat
-// -ano` prints, which name each socket's owning PID and, unlike netstat's
+// process and port. It reads them from the IP Helper API, the tables that
+// `netstat -ano` prints, which name each socket's owning PID and, unlike netstat's
 // output, do not change with the language of Windows.
 //
 // The command line and working folder of each process are read from its
@@ -57,8 +57,8 @@ var procGetExtendedTcpTable = windows.NewLazySystemDLL("iphlpapi.dll").NewProc("
 const tcpTableOwnerPIDListener = 3
 
 // tcpTable returns the raw listener table for one address family. The
-// first call says how big the table is; it can grow between calls, so the
-// call is repeated a few times with the size Windows asks for.
+// first call returns the required size; the table can grow between calls,
+// so the call is repeated a few times with the size that Windows returns.
 func tcpTable(af uint32) ([]byte, error) {
 	if err := procGetExtendedTcpTable.Find(); err != nil {
 		return nil, fmt.Errorf("listing sockets: %w", err)

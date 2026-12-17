@@ -2,7 +2,7 @@
 // request over plain HTTP and, if that fails, over TLS.
 //
 // A probe only reads: it sends GET / with no cookies, follows no redirect,
-// uses no proxy and reads at most maxBody bytes of the answer.
+// uses no proxy and reads at most maxBody bytes of the response body.
 package probe
 
 import (
@@ -19,19 +19,19 @@ import (
 	"time"
 )
 
-// Result is what one probe learned about a port.
+// Result is the outcome of one probe of a port.
 type Result struct {
-	HTTP      bool   // the port answered with a valid HTTP response
+	HTTP      bool   // the port returned a valid HTTP response
 	Scheme    string // "http" or "https"
-	Host      string // the host that answered, such as 127.0.0.1 or ::1
+	Host      string // the host that responded, such as 127.0.0.1 or ::1
 	Status    int    // HTTP status code
 	Server    string // Server response header
 	PoweredBy string // X-Powered-By response header
 	Title     string // text of the page's <title> element, if any
-	HTML      bool   // the answer is an HTML page
-	TimedOut  bool   // the port took the connection but sent no answer in time
+	HTML      bool   // the response body is an HTML document
+	TimedOut  bool   // the port accepted the connection but sent no response before the timeout
 
-	tlsHint bool // a plain HTTP 400 answer that asks for TLS instead
+	tlsHint bool // a plain HTTP 400 response that indicates the port requires TLS
 }
 
 // maxBody is how much of the body is read to find the title. A <title> is
@@ -40,9 +40,9 @@ type Result struct {
 const maxBody = 256 << 10
 
 // Probe sends a GET / to port on each host in turn and returns the first
-// valid HTTP answer. It tries plain HTTP first. If the port accepts the
-// connection but does not answer in HTTP, it tries HTTPS. The timeout
-// applies to each attempt.
+// valid HTTP response. Plain HTTP is sent first. If the port accepts the
+// connection but does not return an HTTP response, HTTPS is sent next. The
+// timeout applies to each request.
 func Probe(ctx context.Context, hosts []string, port int, timeout time.Duration, userAgent string) Result {
 	for _, h := range hosts {
 		res, err := try(ctx, "http", h, port, timeout, userAgent)
@@ -53,8 +53,8 @@ func Probe(ctx context.Context, hosts []string, port int, timeout time.Duration,
 			continue // nothing listens on this host: try the next one
 		}
 		// The port accepted the connection. A timeout means the server
-		// waits for the client to speak first in another protocol, so TLS
-		// would only time out too.
+		// expects the client to send first in another protocol, so a TLS
+		// request would also time out.
 		if err != nil && isTimeout(err) {
 			return Result{TimedOut: true, Host: h}
 		}
@@ -62,7 +62,7 @@ func Probe(ctx context.Context, hosts []string, port int, timeout time.Duration,
 			return tlsRes
 		}
 		if err == nil {
-			return res // an HTTP answer, even if it says to use TLS
+			return res // an HTTP response, even if it indicates TLS
 		}
 		return Result{}
 	}
@@ -70,8 +70,8 @@ func Probe(ctx context.Context, hosts []string, port int, timeout time.Duration,
 }
 
 // try sends one GET / to host:port over scheme. An error means no HTTP
-// answer came: the port refused the connection, timed out or answered in
-// another protocol. Each call uses its own transport, so no connection is
+// response was received: the port refused the connection, timed out or
+// responded in another protocol. Each call uses its own transport, so no connection is
 // kept or shared between probes.
 func try(ctx context.Context, scheme, host string, port int, timeout time.Duration, ua string) (Result, error) {
 	dialer := &net.Dialer{Timeout: timeout}
@@ -89,8 +89,8 @@ func try(ctx context.Context, scheme, host string, port int, timeout time.Durati
 		// Room for the connection and the headers (one timeout each) plus
 		// the body.
 		Timeout: 2 * timeout,
-		// Report the first answer: a redirect still proves the port is a
-		// web server, and following it could leave this machine.
+		// Report the first response: a redirect already shows that the port
+		// is a web server, and following it could leave this machine.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 
@@ -129,22 +129,22 @@ func try(ctx context.Context, scheme, host string, port int, timeout time.Durati
 	return res, nil
 }
 
-// Site reports whether the answer shows a web page or app: a status below
-// 400, or an HTML page whatever its status. A port that answers only with an
-// error and no page, such as a 404 in plain text, is an API or a tool's
-// internal endpoint rather than something to open in a browser.
+// Site reports whether the response is a web page or app: a status below
+// 400, or an HTML body with any status. A port that returns only an error
+// status with no HTML body, such as a plain-text 404, is an API or an
+// internal endpoint, not a page to open in a browser.
 func (r Result) Site() bool {
 	return r.HTTP && (r.Status < 400 || r.HTML || r.Title != "")
 }
 
-// plainToTLS reports whether a plain HTTP answer says the port expects TLS,
-// as Go, nginx and others do with a 400 response.
+// plainToTLS reports whether a plain HTTP response indicates that the port
+// requires TLS, as the 400 responses of Go, nginx and others do.
 func plainToTLS(r Result) bool {
 	return r.tlsHint
 }
 
-// mentionsTLS reports whether an error page talks about HTTPS, TLS or SSL,
-// as the 400 page of a TLS-only server does when it gets plain HTTP.
+// mentionsTLS reports whether an error body mentions HTTPS, TLS or SSL, as
+// the 400 response of a TLS-only server to plain HTTP does.
 func mentionsTLS(body []byte) bool {
 	b := strings.ToLower(string(body))
 	return strings.Contains(b, "https") || strings.Contains(b, "tls") || strings.Contains(b, "ssl")
@@ -172,7 +172,7 @@ func Title(body []byte) string {
 
 // refused reports whether the connection itself failed (nothing listens on
 // that address), as opposed to a server that accepted it and then did not
-// answer in HTTP.
+// return an HTTP response.
 func refused(err error) bool {
 	var op *net.OpError
 	if errors.As(err, &op) && op.Op == "dial" {
