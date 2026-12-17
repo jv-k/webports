@@ -26,27 +26,6 @@ container, nginx or a Go binary.
 Ports that return an error status (400 or higher) with no HTML body, such as
 internal API endpoints, are hidden. `--all` lists them.
 
-## Layout
-
-The layout depends on the output width: the terminal width, then
-`$COLUMNS`, or the value of `--width N`.
-
-1. At full width, all columns are shown.
-2. As the width decreases, TITLE, DIR and KIND are truncated with an
-   ellipsis. Paths are truncated from the left, so the last path element,
-   the project folder, remains visible.
-3. Below that, columns are removed in this order: TITLE, NETWORK, STATUS,
-   PORT (the URL contains the port), then KIND.
-4. If no table layout fits, each server is printed as a card with a bar in
-   the colour of its kind:
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/jv-k/webports/main/img/narrow.png" alt="The same four servers at 44 columns, each as a card: the port, kind and PID on the first line, then the URL, the page title and the folder beside a coloured bar." width="420">
-</p>
-
-When stdout is not a terminal, the output is plain text with no width limit
-and no truncation. `--width N` sets an explicit width.
-
 ## Install
 
 With Homebrew (macOS and Linux):
@@ -71,17 +50,7 @@ Or download a binary for macOS, Linux or Windows from the
   <img src="https://raw.githubusercontent.com/jv-k/webports/main/img/screenshot.png" alt="webports --help: the gradient wordmark, the version, and the usage, commands, flags, environment and examples." width="700">
 </p>
 
-```
-webports              list the web servers
-webports --all        also list ports that return only an error status,
-                      non-HTTP ports, and operating system servers
-webports --json       print JSON, for scripts
-webports -w 80        lay out for 80 columns
-webports -t 2s        set the per-port timeout to 2 seconds (default 800ms)
-webports update       update to the latest release
-```
-
-Each row shows:
+Each table row shows:
 
 | Column  | What it shows                                                        |
 | ------- | -------------------------------------------------------------------- |
@@ -95,20 +64,10 @@ Each row shows:
 | DIR     | The folder the server runs from, with the project in bold.           |
 
 Colour is on when stdout is a terminal, with separate palettes for light and
-dark backgrounds. `--no-color` or `NO_COLOR` turns colour off, and
-`WEBPORTS_THEME=light` or `dark` sets the colour scheme instead of querying
-the terminal's background colour.
-
-The help's section headings are rounded pills drawn with the Powerline round
-caps (U+E0B6 and U+E0B4), which Nerd Fonts include. In a terminal without a
-Nerd Font, set `WEBPORTS_NERD_FONT=0` for square headings.
+dark backgrounds. The rounded help headings use the Powerline round caps
+U+E0B6 and U+E0B4, which only Nerd Fonts include.
 
 ## Update
-
-```sh
-webports update            # install the latest release
-webports update --dry-run  # show what it would do
-```
 
 `webports update` uses the installation method: `brew upgrade` for
 Homebrew, `go install` for a Go install. For a binary from the releases
@@ -116,37 +75,10 @@ page, it downloads the new archive, verifies it against the release's
 `checksums.txt`, and replaces the binary. If verification fails, the
 installed binary is not changed.
 
-## How it works
-
-1. **Find listeners.** On macOS and BSD, `webports` runs `lsof` to list the
-   listening TCP sockets, then `ps` and `lsof` once each for the command
-   lines and working folders. On Linux, it reads `/proc/net/tcp`,
-   `/proc/net/tcp6` and `/proc/<pid>`. On Windows, it calls
-   `GetExtendedTcpTable` from the IP Helper API for the listening sockets
-   and their owning PIDs (the data behind `netstat -ano`), and reads each
-   process's command line and working folder from its PEB (process
-   environment block).
-2. **Probe.** It sends one `GET /` to each port, all in parallel, first over
-   HTTP and then over HTTPS if the HTTP request fails. It accepts
-   self-signed certificates, does not follow redirects, and never uses a
-   proxy.
-3. **Name the server.** It matches the command line against known tools,
-   then reads the `X-Powered-By` and `Server` headers.
-4. **Filter.** A port is listed when its response has a status below 400
-   or an HTML body. A port whose command line matches a known dev server
-   but whose request times out, for example during the first page build,
-   is listed too. Ports that return only an error status, non-HTTP ports
-   (such as databases) and operating system servers (such as AirPlay on
-   macOS and CUPS on Linux) are hidden unless you pass `--all`.
-
-### Notes
+## Notes
 
 - **The probe is a real request.** Each port receives one `GET /`. On a dev
   server, this can trigger a page build.
-- **Without root, process details are limited to your own processes.** Run
-  `sudo webports` to include servers that other users run. On Windows,
-  other users' servers are listed, but their command line and working
-  folder require an elevated terminal.
 - **On Windows, servers in WSL 2 show as `WSL`.** WSL forwards their ports
   to Windows through `wslrelay`, so `webports` reports that program, not the
   server inside. If the server sets a `Server` header, its product name is

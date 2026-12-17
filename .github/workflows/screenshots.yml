@@ -5,7 +5,6 @@ name: Screenshots
 #
 #   img/screenshot.png      freeze, `webports --help`
 #   img/table.png           freeze, a real `webports` run, 104 columns wide
-#   img/narrow.png          freeze, the same run, 44 columns wide
 #   img/wordmark-dark.png,  rsvg-convert, the wordmark from internal/brand
 #   img/wordmark-light.png
 #
@@ -91,7 +90,6 @@ jobs:
           path: |
             img/screenshot.png
             img/table.png
-            img/narrow.png
             img/wordmark-dark.png
             img/wordmark-light.png
           retention-days: 7
@@ -119,7 +117,7 @@ jobs:
         uses: stefanzweifel/git-auto-commit-action@v7
         with:
           branch: main
-          file_pattern: img/screenshot.png img/table.png img/narrow.png img/wordmark-dark.png img/wordmark-light.png
+          file_pattern: img/screenshot.png img/table.png img/wordmark-dark.png img/wordmark-light.png
           commit_message: "docs(img): regenerate README pictures"
           commit_user_name: "github-actions[bot]"
           commit_user_email: "41898282+github-actions[bot]@users.noreply.github.com"

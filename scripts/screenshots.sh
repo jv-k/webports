@@ -5,14 +5,13 @@
 #
 #   img/screenshot.png       freeze, `webports --help`: the wordmark and help
 #   img/table.png            freeze, a real `webports` run, 104 columns wide
-#   img/narrow.png           freeze, the same run 44 columns wide (cards)
 #   img/wordmark-dark.png,   rsvg-convert, the README's wordmark from
 #   img/wordmark-light.png   internal/brand, for a dark and a light page
 #
 # Usage:
 #   bash scripts/screenshots.sh            # all of them
 #   bash scripts/screenshots.sh help       # just the help PNG
-#   bash scripts/screenshots.sh table      # the wide and narrow runs
+#   bash scripts/screenshots.sh table      # the table run
 #   bash scripts/screenshots.sh wordmark   # just the wordmark PNGs
 #
 # The table shots list whatever web servers are running, so
@@ -118,7 +117,6 @@ render_table() {
   bash scripts/demo-servers.sh start
   trap 'bash scripts/demo-servers.sh stop' EXIT
   shoot img/table.png --width 104
-  shoot img/narrow.png --width 44
 }
 
 case "$target" in
