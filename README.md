@@ -147,7 +147,7 @@ and replaces itself. A failed check leaves the old binary as it was.
   other users' servers are listed, but their command line and working
   folder require an elevated terminal.
 - **On Windows, servers in WSL 2 show as `WSL`.** WSL forwards their ports
-  to Windows through `wslrelay`, so `webports` sees that program, not the
+  to Windows through `wslrelay`, so `webports` reports that program, not the
   server inside. The `Server` header names it when the server sends one, as
   in `WSL (nginx)`.
 
