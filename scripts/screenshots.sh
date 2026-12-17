@@ -62,14 +62,31 @@ font_sha="04d5e8f903693f9dd13e16f867e994834e681eb3c72c0d337a770dcda09010cf"
 font_dir="$REPO_ROOT/.scratch/fonts"
 font_file="$font_dir/JetBrainsMonoNerdFontMono-Regular.ttf"
 
-# fetch_font downloads and unpacks the font unless it is already there.
+# fetch_font downloads and unpacks the font unless it is already there, and
+# makes it visible to fontconfig. freeze embeds the font in its SVG, but the
+# PNG renderer on Linux ignores that and looks fonts up through fontconfig.
+# A private config that adds .scratch/fonts to the system fonts does that
+# without installing the font anywhere.
 fetch_font() {
-  [ -f "$font_file" ] && return
-  mkdir -p "$font_dir"
-  curl -fsSL -o "$font_dir/JetBrainsMono.tar.xz" "$font_url"
-  echo "$font_sha  $font_dir/JetBrainsMono.tar.xz" | shasum -a 256 -c - >/dev/null
-  tar -xJf "$font_dir/JetBrainsMono.tar.xz" -C "$font_dir" JetBrainsMonoNerdFontMono-Regular.ttf
-  rm "$font_dir/JetBrainsMono.tar.xz"
+  if [ ! -f "$font_file" ]; then
+    mkdir -p "$font_dir"
+    curl -fsSL -o "$font_dir/JetBrainsMono.tar.xz" "$font_url"
+    echo "$font_sha  $font_dir/JetBrainsMono.tar.xz" | shasum -a 256 -c - >/dev/null
+    tar -xJf "$font_dir/JetBrainsMono.tar.xz" -C "$font_dir" JetBrainsMonoNerdFontMono-Regular.ttf
+    rm "$font_dir/JetBrainsMono.tar.xz"
+  fi
+  cat > "$font_dir/fonts.conf" <<CONF
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <include ignore_missing="yes">/etc/fonts/fonts.conf</include>
+  <include ignore_missing="yes">/opt/homebrew/etc/fonts/fonts.conf</include>
+  <include ignore_missing="yes">/usr/local/etc/fonts/fonts.conf</include>
+  <dir>$font_dir</dir>
+  <cachedir>$font_dir/cache</cachedir>
+</fontconfig>
+CONF
+  export FONTCONFIG_FILE="$font_dir/fonts.conf"
 }
 
 # shoot <output.png> <webports args...>: runs webports and draws its coloured
