@@ -1,4 +1,4 @@
-// Package scan finds the TCP sockets on this machine that are listening for
+// Package scan finds the TCP sockets on the local machine that are listening for
 // connections, and the process behind each one.
 //
 // Each platform has its own Listeners: scan_lsof.go runs lsof and ps on

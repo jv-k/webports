@@ -12,7 +12,7 @@
     <a href="https://pkg.go.dev/github.com/jv-k/webports"><img src="https://pkg.go.dev/badge/github.com/jv-k/webports.svg" alt="Go reference"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-blue.svg" alt="MIT licence"></a>
   </p>
-  <p><strong>Lists the HTTP and HTTPS servers listening on this machine.</strong></p>
+  <p><strong>Lists the HTTP and HTTPS servers listening on your machine.</strong></p>
   <img src="https://raw.githubusercontent.com/jv-k/webports/main/img/table.png" alt="webports lists four servers in a table with rounded borders: Node on port 3000, Vite on 5173, Python's http.server on 8000 and PHP on 8080, each with its PID, URL, page title and project folder.">
 </div>
 

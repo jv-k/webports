@@ -15,7 +15,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Listeners returns every listening TCP socket on this machine, grouped by
+// Listeners returns every listening TCP socket on the local machine, grouped by
 // process and port. It reads them from the IP Helper API, the tables that
 // `netstat -ano` prints, which name each socket's owning PID and, unlike netstat's
 // output, do not change with the language of Windows.

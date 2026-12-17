@@ -90,7 +90,7 @@ func try(ctx context.Context, scheme, host string, port int, timeout time.Durati
 		// the body.
 		Timeout: 2 * timeout,
 		// Report the first response: a redirect already shows that the port
-		// is a web server, and following it could leave this machine.
+		// is a web server, and following it could leave the local machine.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 

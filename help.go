@@ -22,7 +22,7 @@ const homepage = "https://github.com/jv-k/webports"
 
 // tagline is the paragraph under the version: what webports does, in two
 // sentences.
-const tagline = "Lists the HTTP and HTTPS servers listening on this machine. " +
+const tagline = "Lists the HTTP and HTTPS servers listening on your machine. " +
 	"It sends GET / to each listening TCP port and lists the ports that return a status below 400 or an HTML document."
 
 // helpRow is one line of the help: a name (a command, flag or variable), an

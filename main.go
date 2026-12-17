@@ -1,4 +1,4 @@
-// Command webports lists the HTTP and HTTPS servers listening on this
+// Command webports lists the HTTP and HTTPS servers listening on your
 // machine: every listening TCP port whose GET / response has a status below
 // 400 or an HTML body, with its process, the kind of server, its addresses,
 // the page title and the project folder it runs from.
@@ -265,7 +265,7 @@ func probeAll(ctx context.Context, ls []scan.Listener, timeout time.Duration) []
 }
 
 // toRow formats one server for the table. home shortens paths under the
-// home folder to "~/..."; pass "" to keep full paths. lan is this machine's
+// home folder to "~/..."; pass "" to keep full paths. lan is the local machine's
 // network address, used for the NETWORK column of a server that listens on
 // every interface; pass "" to leave that column out.
 func toRow(s server, home, lan string) render.Row {
@@ -429,7 +429,7 @@ func terminalWidth(w io.Writer, tty bool) int {
 	return 0
 }
 
-// lanIP returns this machine's private IPv4 address on its main network
+// lanIP returns the local machine's private IPv4 address on its main network
 // interface, or "" if it has none. Virtual interfaces for VPNs, containers
 // and VMs are skipped.
 func lanIP() string {
