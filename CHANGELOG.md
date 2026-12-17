@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - **Windows support.** `webports` lists the web servers on Windows 10 and
   later, with each server's kind, command line and project folder. Releases
