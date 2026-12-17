@@ -66,11 +66,11 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install JetBrains Mono, rsvg-convert and PHP
+      # screenshots.sh downloads and embeds JetBrains Mono Nerd Font itself.
+      - name: Install rsvg-convert and PHP
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y fonts-jetbrains-mono librsvg2-bin php-cli
-          fc-cache -f
+          sudo apt-get install -y librsvg2-bin php-cli
 
       - name: Install freeze (sha256-pinned release binary)
         run: |

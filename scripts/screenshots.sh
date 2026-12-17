@@ -20,8 +20,12 @@
 # the servers from scripts/demo-servers.sh. A local run shows your own
 # servers and folders too.
 #
-# Requires: go, freeze and rsvg-convert, plus node, python3 and php for the
-# demo servers. Install: brew install charmbracelet/tap/freeze librsvg
+# Requires: go, freeze, rsvg-convert, curl and xz, plus node, python3 and
+# php for the demo servers. Install: brew install charmbracelet/tap/freeze librsvg
+#
+# The shots embed JetBrains Mono Nerd Font, downloaded once into
+# .scratch/fonts and checked against a pinned SHA-256: the help's rounded
+# headings use Powerline round caps, which plain JetBrains Mono lacks.
 
 set -eo pipefail
 
@@ -51,6 +55,23 @@ export PATH="$REPO_ROOT/.scratch/bin:$PATH"
 # window, without asking the terminal.
 export CLICOLOR_FORCE=1 WEBPORTS_THEME=dark COLORTERM=truecolor
 
+# Nerd Fonts v3.5.1, JetBrainsMono.tar.xz, and the SHA-256 that GitHub
+# publishes for that release asset.
+font_url="https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/JetBrainsMono.tar.xz"
+font_sha="04d5e8f903693f9dd13e16f867e994834e681eb3c72c0d337a770dcda09010cf"
+font_dir="$REPO_ROOT/.scratch/fonts"
+font_file="$font_dir/JetBrainsMonoNerdFontMono-Regular.ttf"
+
+# fetch_font downloads and unpacks the font unless it is already there.
+fetch_font() {
+  [ -f "$font_file" ] && return
+  mkdir -p "$font_dir"
+  curl -fsSL -o "$font_dir/JetBrainsMono.tar.xz" "$font_url"
+  echo "$font_sha  $font_dir/JetBrainsMono.tar.xz" | shasum -a 256 -c - >/dev/null
+  tar -xJf "$font_dir/JetBrainsMono.tar.xz" -C "$font_dir" JetBrainsMonoNerdFontMono-Regular.ttf
+  rm "$font_dir/JetBrainsMono.tar.xz"
+}
+
 # shoot <output.png> <webports args...>: runs webports and draws its coloured
 # output in a window with the Monokai Pro "Carbon" background of jv-k's
 # other tools. The output is piped in: freeze --execute captured nothing on
@@ -58,9 +79,11 @@ export CLICOLOR_FORCE=1 WEBPORTS_THEME=dark COLORTERM=truecolor
 shoot() {
   local out="$1"
   shift
+  fetch_font
   webports "$@" | freeze --language ansi --output "$out" \
     --window --background "#191816" --margin 0 --padding 20,28 \
-    --border.radius 10 --font.family "JetBrains Mono" --font.size 15 --line-height 1.3
+    --border.radius 10 --font.file "$font_file" --font.family "JetBrainsMono Nerd Font Mono" \
+    --font.size 15 --line-height 1.3
 }
 
 render_wordmark() {

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Help screen.** Section headings are rounded pills, drawn with Nerd Font
+  round caps; `WEBPORTS_NERD_FONT=0` draws square ones. The EXAMPLES heading
+  and its rows are gray. The closing note starts with "Tip:", and the
+  description no longer mentions the table layout.
+
 ## 0.3.0
 
 - **Windows support.** `webports` lists the web servers on Windows 10 and

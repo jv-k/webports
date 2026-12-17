@@ -95,7 +95,12 @@ Each row shows:
 
 Colour is on when the output is a terminal, and it follows a light or a dark
 background. `--no-color` or `NO_COLOR` turns colour off, and
-`WEBPORTS_THEME=light` or `dark` skips the question to the terminal.
+`WEBPORTS_THEME=light` or `dark` sets the colour scheme instead of querying
+the terminal's background colour.
+
+The help's section headings are rounded pills drawn with the Powerline round
+caps (U+E0B6 and U+E0B4), which Nerd Fonts include. In a terminal without a
+Nerd Font, set `WEBPORTS_NERD_FONT=0` for square headings.
 
 ## Update
 

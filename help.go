@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image/color"
 	"io"
+	"os"
 	"runtime"
 	"strings"
 
@@ -21,7 +22,7 @@ const homepage = "https://github.com/jv-k/webports"
 
 // tagline is the paragraph under the version: what webports does, in two
 // sentences.
-const tagline = "Lists the HTTP and HTTPS servers listening on this machine, in a table sized to the terminal width. " +
+const tagline = "Lists the HTTP and HTTPS servers listening on this machine. " +
 	"It sends GET / to each listening TCP port and lists the ports that return a status below 400 or an HTML document."
 
 // helpRow is one line of the help: a name (a command, flag or variable), an
@@ -33,7 +34,7 @@ type helpRow struct{ name, arg, text string }
 type helpSection struct {
 	title string
 	rows  []helpRow
-	faint bool // examples print in a fainter colour
+	gray  bool // examples: a gray heading and gray text
 }
 
 // helpSections is the content of the help screen, in order. Keep it in step
@@ -57,8 +58,9 @@ var helpSections = []helpSection{
 	}},
 	{title: "ENVIRONMENT", rows: []helpRow{
 		{"WEBPORTS_THEME", "", "light or dark: the colour scheme to use, instead of querying the terminal's background colour."},
+		{"WEBPORTS_NERD_FONT", "", "0 draws square headings, for terminals without a Nerd Font for the rounded ends."},
 	}},
-	{title: "EXAMPLES", faint: true, rows: []helpRow{
+	{title: "EXAMPLES", gray: true, rows: []helpRow{
 		{"webports", "", "List the web servers."},
 		{"webports --all", "", "List every listening port."},
 		{"webports --json", "", "Print JSON for a script."},
@@ -72,10 +74,13 @@ func writeHelp(w io.Writer, width int, p colorprofile.Profile, dark bool) {
 	ld := lipgloss.LightDark(dark)
 	c := func(light, dark string) color.Color { return ld(lipgloss.Color(light), lipgloss.Color(dark)) }
 	s := lipgloss.NewStyle
-	pill := s().Bold(true).Foreground(c("#FFFFFF", "#1B1830")).Background(c("#6D28D9", "#B9A8FF")).Padding(0, 1)
-	heading := s().Bold(true).Foreground(c("#FFFFFF", "#0B2530")).Background(c("#0369A1", "#7DD3FC")).Padding(0, 1)
+	rounded := os.Getenv("WEBPORTS_NERD_FONT") != "0"
+	version := newPill(c("#FFFFFF", "#1B1830"), c("#6D28D9", "#B9A8FF"), p, rounded)
+	heading := newPill(c("#FFFFFF", "#0B2530"), c("#0369A1", "#7DD3FC"), p, rounded)
+	grayHeading := newPill(c("#FFFFFF", "#1A1A1A"), c("#6E6E6E", "#8A8A8A"), p, rounded)
 	bold := s().Bold(true)
 	faint := s().Foreground(c("#6B6B76", "#8A8A99"))
+	gray := s().Foreground(c("#6E6E6E", "#8A8A8A")) // neutral, with no blue tint
 	bullet := s().Foreground(c("#BE185D", "#F472B6"))
 
 	if width <= 0 {
@@ -99,16 +104,20 @@ func writeHelp(w io.Writer, width int, p colorprofile.Profile, dark bool) {
 
 	var b strings.Builder
 	b.WriteString(brand.Render(dark) + "\n\n")
-	b.WriteString(pill.Render("webports v"+versionString()) + "\n")
+	b.WriteString(version.render("webports v"+versionString()) + "\n")
 	b.WriteString(" " + bullet.Render("•") + " Homepage: " + homepage + "\n\n")
 	b.WriteString(trimLines(faint.Width(min(width, 90)).PaddingLeft(indent).Render(tagline)) + "\n")
 
 	for _, sec := range helpSections {
-		b.WriteString("\n" + heading.Render(sec.title) + "\n")
+		h := heading
+		if sec.gray {
+			h = grayHeading
+		}
+		b.WriteString("\n" + h.render(sec.title) + "\n")
 		for _, r := range sec.rows {
 			name := bold.Render(r.name)
-			if sec.faint {
-				name = faint.Render(r.name)
+			if sec.gray {
+				name = gray.Render(r.name)
 			}
 			left := name
 			if r.arg != "" {
@@ -120,8 +129,8 @@ func writeHelp(w io.Writer, width int, p colorprofile.Profile, dark bool) {
 			}
 			pad := strings.Repeat(" ", max(nameCol-lipgloss.Width(left), gap))
 			textStyle := s().Width(textWidth)
-			if sec.faint {
-				textStyle = textStyle.Inherit(faint)
+			if sec.gray {
+				textStyle = textStyle.Inherit(gray)
 			}
 			// The first line follows the name; wrapped lines are indented
 			// to the description column.
@@ -136,10 +145,38 @@ func writeHelp(w io.Writer, width int, p colorprofile.Profile, dark bool) {
 			}
 		}
 	}
-	b.WriteString("\n" + trimLines(faint.Width(min(width, 90)).Render(privilegeNote())) + "\n")
+	b.WriteString("\n" + trimLines(faint.Width(min(width, 90)).Render("Tip: "+privilegeNote())) + "\n")
 	// The colorprofile.Writer turns the true-colour styles into what the
 	// terminal supports, or removes them all for a pipe.
 	_, _ = io.WriteString(&colorprofile.Writer{Forward: w, Profile: p}, b.String())
+}
+
+// pill draws a label on a coloured background, such as a section heading.
+type pill struct {
+	body lipgloss.Style
+	cap  lipgloss.Style // the rounded ends: the background colour as text
+	// rounded draws the ends with the Powerline round caps U+E0B6 and
+	// U+E0B4, which only Nerd Fonts have. Otherwise the label gets one
+	// space of padding on each side, a square pill.
+	rounded bool
+}
+
+// newPill makes a pill with text colour fg on background bg. Without
+// colour, a rounded end would print as a bare glyph, so the pill is square.
+func newPill(fg, bg color.Color, p colorprofile.Profile, rounded bool) pill {
+	return pill{
+		body:    lipgloss.NewStyle().Bold(true).Foreground(fg).Background(bg),
+		cap:     lipgloss.NewStyle().Foreground(bg),
+		rounded: rounded && p > colorprofile.ASCII,
+	}
+}
+
+// render draws the pill around text.
+func (pl pill) render(text string) string {
+	if !pl.rounded {
+		return pl.body.Padding(0, 1).Render(text)
+	}
+	return pl.cap.Render("\uE0B6") + pl.body.Render(text) + pl.cap.Render("\uE0B4")
 }
 
 // privilegeNote says how to see other users' servers on this platform.
