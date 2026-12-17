@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
 
 - **Help screen.** Section headings are rounded pills, drawn with Nerd Font
   round caps; `WEBPORTS_NERD_FONT=0` draws square ones. The EXAMPLES heading
